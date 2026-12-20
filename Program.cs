@@ -1,4 +1,5 @@
 using aspcoreFirstApp.Models;
+using aspcoreFirstApp.Repositories;
 using aspcoreFirstApp.Services;
 using Microsoft.EntityFrameworkCore;
 using Microting.EntityFrameworkCore.MySql.Infrastructure;
@@ -29,6 +30,18 @@ builder.Services.AddSingleton<IMongoClient>(_ =>
     settings.ServerSelectionTimeout = TimeSpan.FromSeconds(3); // échoue vite si Mongo est arrêté
     return new MongoClient(settings);
 });
+// TP4 I.2 - Repository générique.
+// La ligne du sujet ci-dessous provoque l'erreur de Q1 (DbContext non résolu) :
+// builder.Services.AddScoped(typeof(IGenericRepository<>), typeof(GenericRepository<>));
+// Solution : on associe chaque entité au contexte qui la possède.
+// Catalogue (CinemaDb)
+builder.Services.AddScoped<IGenericRepository<Movie>, GenericRepository<ApplicationDbContext, Movie>>();
+builder.Services.AddScoped<IGenericRepository<Genre>, GenericRepository<ApplicationDbContext, Genre>>();
+// Location (CinemaRentalDb)
+builder.Services.AddScoped<IGenericRepository<Customer>, GenericRepository<RentalDbContext, Customer>>();
+builder.Services.AddScoped<IGenericRepository<Rental>, GenericRepository<RentalDbContext, Rental>>();
+builder.Services.AddScoped<IGenericRepository<MembershipType>, GenericRepository<RentalDbContext, MembershipType>>();
+
 builder.Services.AddScoped<ReviewService>();
 builder.Services.AddScoped<RentalService>();
 
