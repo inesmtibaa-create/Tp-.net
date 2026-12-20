@@ -1,0 +1,35 @@
+@model aspcoreFirstApp.Models.VM.MovieCustomerViewModel
+@{
+    ViewData["Title"] = "Détails du Film";
+}
+
+<style>
+    .details-wrapper { max-width: 800px; margin: 30px auto; }
+    .details-row { display: flex; gap: 30px; align-items: flex-start; }
+    .poster { width: 200px; height: 280px; border: 1px solid #ddd; padding: 8px; }
+    .info-card { flex: 1; border: 1px solid #ddd; padding: 16px 20px; }
+    .info-card dl { display: grid; grid-template-columns: 110px 1fr; row-gap: 6px; }
+    .info-card dt { font-weight: bold; }
+    .info-card dd { margin: 0; }
+</style>
+
+<div class="details-wrapper">
+    <h2>Détails du Film</h2>
+    <div class="details-row">
+        <div class="poster">@Model.Movie.Name</div>
+        <div class="info-card">
+            <dl>
+                <dt>ID :</dt><dd>@Model.Movie.Id</dd>
+                <dt>Nom :</dt><dd>@Model.Movie.Name</dd>
+            </dl>
+            <strong>Clients ayant réservé ce film :</strong>
+            <ul>
+                @foreach (var customer in Model.Customers)
+                {
+                    <li>@customer.Name</li>
+                }
+            </ul>
+        </div>
+    </div>
+    <p><a asp-action="Index">Retour à la liste</a></p>
+</div>
