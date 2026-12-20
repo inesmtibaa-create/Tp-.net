@@ -57,7 +57,16 @@
                     <td><a asp-action="Details" asp-route-id="@item.Id">@item.Name</a></td>
                     <td>@item.Genre?.Name</td>
                     <td>@(item.IsAvailable ? "Oui" : "Non")</td>
-                    <td><div class="thumb"></div></td>
+                    <td>
+                        @if (!string.IsNullOrEmpty(item.ImagePath))
+                        {
+                            <img src="@item.ImagePath" alt="@item.Name" class="thumb" />
+                        }
+                        else
+                        {
+                            <div class="thumb"></div>
+                        }
+                    </td>
                     <td class="text-nowrap">
                         <a asp-action="Edit" asp-route-id="@item.Id">Modifier</a> |
                         <a asp-action="Delete" asp-route-id="@item.Id">Supprimer</a>

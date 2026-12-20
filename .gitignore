@@ -7,3 +7,6 @@ obj/
 
 appsettings.Local.json
 appsettings.*.Local.json
+
+wwwroot/images/movies/*
+!wwwroot/images/movies/.gitkeep

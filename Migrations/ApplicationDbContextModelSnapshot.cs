@@ -66,6 +66,10 @@ namespace aspcoreFirstApp.Migrations
                     b.Property<Guid>("GenreId")
                         .HasColumnType("char(36)");
 
+                    b.Property<string>("ImagePath")
+                        .HasMaxLength(500)
+                        .HasColumnType("varchar(500)");
+
                     b.Property<bool>("IsAvailable")
                         .IsConcurrencyToken()
                         .HasColumnType("tinyint(1)");

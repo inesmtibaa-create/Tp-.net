@@ -21,4 +21,8 @@ public class Movie
     [Display(Name = "Disponible")]
     [ConcurrencyCheck]
     public bool IsAvailable { get; set; } = true;
+
+    [StringLength(500)]
+    [Display(Name = "Image")]
+    public string? ImagePath { get; set; }
 }

@@ -179,3 +179,17 @@ modification concurrente. Le contrôleur affiche l'erreur retournée par le serv
 `ReviewService` récupère les avis d'un film, insère un avis et calcule la moyenne des
 notes non nulles. `MovieController.Details` transmet les avis, la moyenne et les
 informations SQL à `MovieDetailsViewModel`.
+
+### Image d'un film
+
+Le formulaire `Movie/Create` accepte une image JPG, PNG, GIF ou WEBP de 5 Mo maximum.
+Le fichier est enregistré sous un nom unique dans `wwwroot/images/movies`, puis son
+chemin est stocké dans `Movie.ImagePath`.
+
+```text
+dotnet ef migrations add AddMovieImage --context ApplicationDbContext --output-dir Migrations/Catalog
+dotnet ef database update --context ApplicationDbContext
+```
+
+La liste et la page de détails affichent l'image enregistrée. Les anciennes lignes
+continuent de fonctionner avec `ImagePath = null`.

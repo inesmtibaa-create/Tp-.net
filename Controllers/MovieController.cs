@@ -13,14 +13,17 @@ namespace aspcoreFirstApp.Controllers
         private readonly RentalDbContext _rentalDb;     
         private readonly ReviewService _reviews;         
         private readonly RentalService _rentalService;
+        private readonly IWebHostEnvironment _environment;
 
         public MovieController(ApplicationDbContext db, RentalDbContext rentalDb,
-            ReviewService reviews, RentalService rentalService)
+            ReviewService reviews, RentalService rentalService,
+            IWebHostEnvironment environment)
         {
             _db = db;
             _rentalDb = rentalDb;
             _reviews = reviews;
             _rentalService = rentalService;
+            _environment = environment;
         }
 
        
@@ -103,7 +106,9 @@ namespace aspcoreFirstApp.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([Bind("Name,GenreId")] Movie movie)
+        public async Task<IActionResult> Create(
+            [Bind("Name,GenreId")] Movie movie,
+            IFormFile? imageFile)
         {
             if (!ModelState.IsValid)
             {
@@ -111,9 +116,54 @@ namespace aspcoreFirstApp.Controllers
                 return View(movie);
             }
 
+            if (imageFile is not null && imageFile.Length > 0)
+            {
+                var extension = Path.GetExtension(imageFile.FileName).ToLowerInvariant();
+                var allowedExtensions = new HashSet<string> { ".jpg", ".jpeg", ".png", ".gif", ".webp" };
+                var allowedContentTypes = new HashSet<string>
+                {
+                    "image/jpeg", "image/png", "image/gif", "image/webp"
+                };
+
+                if (!allowedExtensions.Contains(extension) ||
+                    !allowedContentTypes.Contains(imageFile.ContentType.ToLowerInvariant()) ||
+                    imageFile.Length > 5 * 1024 * 1024)
+                {
+                    ModelState.AddModelError("imageFile",
+                        "Choisissez une image JPG, PNG, GIF ou WEBP de 5 Mo maximum.");
+                    LoadGenres(movie.GenreId);
+                    return View(movie);
+                }
+
+                var fileName = $"{Guid.NewGuid()}{extension}";
+                var directory = Path.Combine(_environment.WebRootPath, "images", "movies");
+                var filePath = Path.Combine(directory, fileName);
+
+                Directory.CreateDirectory(directory);
+                await using var stream = new FileStream(filePath, FileMode.Create);
+                await imageFile.CopyToAsync(stream);
+                movie.ImagePath = $"/images/movies/{fileName}";
+            }
+
             movie.IsAvailable = true;
             _db.Movies.Add(movie);
-            await _db.SaveChangesAsync();
+
+            try
+            {
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateException)
+            {
+                if (movie.ImagePath is not null)
+                {
+                    var savedPath = Path.Combine(_environment.WebRootPath,
+                        movie.ImagePath.TrimStart('/').Replace('/', Path.DirectorySeparatorChar));
+                    if (System.IO.File.Exists(savedPath))
+                        System.IO.File.Delete(savedPath);
+                }
+                throw;
+            }
+
             return RedirectToAction(nameof(Index));
         }
 
