@@ -1,35 +1,115 @@
-@model aspcoreFirstApp.Models.VM.MovieCustomerViewModel
+﻿@model aspcoreFirstApp.Models.VM.MovieCustomerViewModel
 @{
     ViewData["Title"] = "Détails du Film";
 }
 
+@* Style du TP1 Q7 : détails bien alignés *@
 <style>
     .details-wrapper { max-width: 800px; margin: 30px auto; }
     .details-row { display: flex; gap: 30px; align-items: flex-start; }
-    .poster { width: 200px; height: 280px; border: 1px solid #ddd; padding: 8px; }
-    .info-card { flex: 1; border: 1px solid #ddd; padding: 16px 20px; }
-    .info-card dl { display: grid; grid-template-columns: 110px 1fr; row-gap: 6px; }
+    .poster { width: 200px; height: 280px; border: 1px solid #ddd; border-radius: 6px;
+              padding: 8px; font-size: 0.8rem; color: #555; flex-shrink: 0; }
+    .info-card { flex: 1; border: 1px solid #ddd; border-radius: 6px; padding: 16px 20px; }
+    .info-card dl { display: grid; grid-template-columns: 110px 1fr; row-gap: 6px; margin: 0; }
     .info-card dt { font-weight: bold; }
     .info-card dd { margin: 0; }
+    .block { margin-top: 18px; }
+    .review { border-top: 1px solid #eee; padding: 8px 0; }
+    .tag { display: inline-block; background: #e7f1ff; color: #0d6efd; border-radius: 10px;
+           padding: 0 8px; font-size: 0.75rem; margin-right: 4px; }
 </style>
 
 <div class="details-wrapper">
     <h2>Détails du Film</h2>
+
     <div class="details-row">
         <div class="poster">@Model.Movie.Name</div>
+
         <div class="info-card">
             <dl>
-                <dt>ID :</dt><dd>@Model.Movie.Id</dd>
-                <dt>Nom :</dt><dd>@Model.Movie.Name</dd>
+                <dt>ID :</dt>         <dd>@Model.Movie.Id</dd>
+                <dt>Nom :</dt>        <dd>@Model.Movie.Name</dd>
+                <dt>Genre :</dt>      <dd>@Model.Movie.Genre?.Name</dd>
+                <dt>Disponible :</dt> <dd>@(Model.Movie.IsAvailable ? "Oui" : "Non (loué)")</dd>
             </dl>
-            <strong>Clients ayant réservé ce film :</strong>
-            <ul>
-                @foreach (var customer in Model.Customers)
+
+            @* ---- TP1 Q5 : clients ayant réservé ce film (via RentalDbContext) ---- *@
+            <div class="block">
+                <strong>Clients ayant loué ce film :</strong>
+                @if (Model.Customers.Any())
                 {
-                    <li>@customer.Name</li>
+                    <ul>
+                        @foreach (var customer in Model.Customers)
+                        {
+                            <li>@customer.Name</li>
+                        }
+                    </ul>
                 }
-            </ul>
+                else
+                {
+                    <p>Aucun client n'a loué ce film.</p>
+                }
+            </div>
+
+            @* ---- TP2 avancé : location (écrit dans 2 bases) ---- *@
+            <div class="block">
+                @if (Model.Movie.IsAvailable)
+                {
+                    <form asp-action="Rent" asp-route-id="@Model.Movie.Id" class="d-flex gap-2">
+                        <select name="customerId" class="form-select form-select-sm" style="max-width: 200px;"
+                                asp-items="@(new SelectList(Model.AllCustomers, "Id", "Name"))"></select>
+                        <button type="submit" class="btn btn-sm btn-success">Louer</button>
+                    </form>
+                }
+                else
+                {
+                    <form asp-action="Return" asp-route-id="@Model.Movie.Id">
+                        <button type="submit" class="btn btn-sm btn-warning">Marquer comme rendu</button>
+                    </form>
+                }
+            </div>
         </div>
     </div>
-    <p><a asp-action="Index">Retour à la liste</a></p>
+
+    @* ---- TP2 avancé : avis clients stockés dans MongoDB ---- *@
+    <h4 class="mt-4">Avis clients <small class="text-muted">(MongoDB)</small></h4>
+    @if (!Model.ReviewsAvailable)
+    {
+        <div class="alert alert-warning">MongoDB n'est pas joignable (localhost:27017). Démarrez-le pour voir et ajouter des avis.</div>
+    }
+    else
+    {
+        @if (!Model.Reviews.Any())
+        {
+            <p>Aucun avis pour ce film.</p>
+        }
+        @foreach (var r in Model.Reviews)
+        {
+            <div class="review">
+                <strong>@r.Author</strong>
+                @if (r.Rating.HasValue) { <span> — @r.Rating/5</span> }
+                <small class="text-muted"> · @r.CreatedAt.ToLocalTime().ToString("dd/MM/yyyy HH:mm")</small>
+                @if (!string.IsNullOrEmpty(r.Comment)) { <div>@r.Comment</div> }
+                @if (r.Tags != null) { <div>@foreach (var t in r.Tags) { <span class="tag">@t</span> }</div> }
+            </div>
+        }
+
+        <form asp-action="AddReview" asp-route-id="@Model.Movie.Id" class="row g-2 mt-2">
+            <div class="col-md-3"><input name="author" class="form-control" placeholder="Votre nom" required /></div>
+            <div class="col-md-2">
+                <select name="rating" class="form-select">
+                    <option value="">Note</option>
+                    @for (var i = 1; i <= 5; i++) { <option value="@i">@i / 5</option> }
+                </select>
+            </div>
+            <div class="col-md-7"><input name="comment" class="form-control" placeholder="Commentaire (optionnel)" /></div>
+            <div class="col-md-9"><input name="tags" class="form-control" placeholder="Étiquettes séparées par des virgules (optionnel)" /></div>
+            <div class="col-md-3"><button type="submit" class="btn btn-primary w-100">Ajouter l'avis</button></div>
+        </form>
+    }
+
+    <p class="mt-4">
+        <a asp-action="Edit" asp-route-id="@Model.Movie.Id">Modifier</a> |
+        <a asp-action="Index">&larr; Retour à la liste</a>
+    </p>
 </div>

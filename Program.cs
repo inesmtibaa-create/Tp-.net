@@ -1,6 +1,35 @@
+using aspcoreFirstApp.Models;
+using aspcoreFirstApp.Services;
+using Microsoft.EntityFrameworkCore;
+using Microting.EntityFrameworkCore.MySql.Infrastructure;
+using MongoDB.Driver;
+
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddControllersWithViews();
+
+
+var catalogCs = builder.Configuration.GetConnectionString("DefaultConnection");
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+    options.UseMySql(catalogCs, Microsoft.EntityFrameworkCore.ServerVersion.AutoDetect(catalogCs)));
+
+
+var rentalCs = builder.Configuration.GetConnectionString("DefaultConnection2");
+builder.Services.AddDbContext<RentalDbContext>(options =>
+    options.UseMySql(rentalCs, Microsoft.EntityFrameworkCore.ServerVersion.AutoDetect(rentalCs),
+        // MySQL ne connaît pas les schémas : on ignore HasDefaultSchema("rental")
+        mySql => mySql.SchemaBehavior(MySqlSchemaBehavior.Ignore)));
+
+
+builder.Services.Configure<MongoDbSettings>(builder.Configuration.GetSection("MongoDb"));
+builder.Services.AddSingleton<IMongoClient>(_ =>
+{
+    var settings = MongoClientSettings.FromConnectionString(
+        builder.Configuration["MongoDb:ConnectionString"]);
+    settings.ServerSelectionTimeout = TimeSpan.FromSeconds(3); // échoue vite si Mongo est arrêté
+    return new MongoClient(settings);
+});
+builder.Services.AddScoped<ReviewService>();
 
 var app = builder.Build();
 
@@ -15,10 +44,6 @@ app.UseRouting();
 app.UseAuthorization();
 app.MapStaticAssets();
 
-app.MapControllerRoute(
-    name: "byRelease",
-    pattern: "Movie/released/{year:int:length(4)}/{month:int:range(1,12)?}",
-    defaults: new { controller = "Movie", action = "ByRelease" });
 
 app.MapControllerRoute(
     name: "default",

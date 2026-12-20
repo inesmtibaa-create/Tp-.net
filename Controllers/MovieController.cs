@@ -1,59 +1,252 @@
 using aspcoreFirstApp.Models;
 using aspcoreFirstApp.Models.VM;
+using aspcoreFirstApp.Services;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
 
-namespace aspcoreFirstApp.Controllers;
-
-public class MovieController : Controller
+namespace aspcoreFirstApp.Controllers
 {
-    private static readonly List<Movie> Movies =
-    [
-        new() { Id = 1, Name = "Movie 1" },
-        new() { Id = 2, Name = "Movie 2" },
-        new() { Id = 3, Name = "Movie 3" },
-        new() { Id = 4, Name = "Movie 4" }
-    ];
-
-    private static readonly List<Customer> Customers =
-    [
-        new() { Id = 1, Name = "Alice" },
-        new() { Id = 2, Name = "Bob" },
-        new() { Id = 3, Name = "Charlie" }
-    ];
-
-    [HttpGet("Movie")]
-    [HttpGet("Movie/Index")]
-    public IActionResult Index() => View(Movies);
-
-    [HttpGet("Movie/Edit/{id:int}")]
-    public IActionResult Edit(int id) => Content($"Test Id {id}");
-
-    [HttpGet("Movie/released/{year:int:length(4)}/{month:int:range(1,12)?}")]
-    public IActionResult ByRelease(int year, int? month)
+    public class MovieController : Controller
     {
-        return month is null
-            ? Content($"Films sortis en {year}")
-            : Content($"Films sortis le {month:D2}/{year}");
-    }
+        private readonly ApplicationDbContext _db;      
+        private readonly RentalDbContext _rentalDb;     
+        private readonly ReviewService _reviews;         
 
-    [HttpGet("Movie/CustomerDetails/{id:int}")]
-    public IActionResult CustomerDetails(int id)
-    {
-        var customer = Customers.FirstOrDefault(c => c.Id == id);
-        return Content(customer?.Name ?? "Client introuvable");
-    }
-
-    [HttpGet("Movie/Details/{id:int}")]
-    public IActionResult Details(int id)
-    {
-        var movie = Movies.FirstOrDefault(m => m.Id == id);
-        if (movie is null)
-            return NotFound();
-
-        return View(new MovieCustomerViewModel
+        public MovieController(ApplicationDbContext db, RentalDbContext rentalDb, ReviewService reviews)
         {
-            Movie = movie,
-            Customers = Customers
-        });
+            _db = db;
+            _rentalDb = rentalDb;
+            _reviews = reviews;
+        }
+
+       
+        [HttpGet("Movie")]
+        [HttpGet("Movie/Index")]
+        public async Task<IActionResult> Index(string? sortOrder, int page = 1, int pageSize = 5)
+        {
+            if (pageSize < 1) pageSize = 5;
+            if (page < 1) page = 1;
+
+            // Include : jointure pour charger le genre de chaque film
+            IQueryable<Movie> query = _db.Movies.AsNoTracking().Include(m => m.Genre);
+
+            query = sortOrder switch
+            {
+                "id_desc"    => query.OrderByDescending(m => m.Id),
+                "name"       => query.OrderBy(m => m.Name),
+                "name_desc"  => query.OrderByDescending(m => m.Name),
+                "genre"      => query.OrderBy(m => m.Genre!.Name).ThenBy(m => m.Name),
+                "genre_desc" => query.OrderByDescending(m => m.Genre!.Name).ThenBy(m => m.Name),
+                _            => query.OrderBy(m => m.Id),
+            };
+
+            var total = await query.CountAsync();
+            var totalPages = Math.Max(1, (int)Math.Ceiling(total / (double)pageSize));
+            if (page > totalPages) page = totalPages;
+
+            // Skip/Take sont traduits en LIMIT/OFFSET dans le SQL envoyé
+            var movies = await query.Skip((page - 1) * pageSize).Take(pageSize).ToListAsync();
+
+            return View(new MovieIndexViewModel
+            {
+                Movies = movies,
+                SortOrder = sortOrder,
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = total
+            });
+        }
+
+        
+        public async Task<IActionResult> Details(int id)
+        {
+            var movie = await _db.Movies.AsNoTracking()
+                                        .Include(m => m.Genre)
+                                        .FirstOrDefaultAsync(m => m.Id == id);
+            if (movie == null)
+                return NotFound("Film introuvable.");
+
+            var renters = await _rentalDb.Customers.AsNoTracking()
+                                         .Where(c => _rentalDb.Rentals.Any(r => r.MovieId == id && r.CustomerId == c.Id))
+                                         .ToListAsync();
+
+            var vm = new MovieCustomerViewModel
+            {
+                Movie = movie,
+                Customers = renters,
+                AllCustomers = await _rentalDb.Customers.AsNoTracking().OrderBy(c => c.Name).ToListAsync()
+            };
+
+            try
+            {
+                vm.Reviews = await _reviews.GetByMovieAsync(id);
+            }
+            catch (TimeoutException)
+            {
+                vm.ReviewsAvailable = false; // MongoDB non démarré
+            }
+
+            return View(vm);
+        }
+
+        // ================= CREATE =================
+        public IActionResult Create()
+        {
+            LoadGenres();
+            return View();
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Create([Bind("Name,GenreId,IsAvailable")] Movie movie)
+        {
+            if (!ModelState.IsValid)
+            {
+                LoadGenres(movie.GenreId);
+                return View(movie);
+            }
+
+            _db.Movies.Add(movie);              
+            await _db.SaveChangesAsync();
+            return RedirectToAction(nameof(Index));
+        }
+
+        
+        [HttpGet("Movie/Edit/{id:int}")]
+        public async Task<IActionResult> Edit(int id)
+        {
+            var movie = await _db.Movies.FindAsync(id);
+            if (movie == null) return NotFound();
+
+            LoadGenres(movie.GenreId);
+            return View(movie);
+        }
+
+        [HttpPost("Movie/Edit/{id:int}")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Edit(int id, [Bind("Id,Name,GenreId,IsAvailable")] Movie movie)
+        {
+            if (id != movie.Id) return NotFound();
+
+            if (!ModelState.IsValid)
+            {
+                LoadGenres(movie.GenreId);
+                return View(movie);
+            }
+
+            try
+            {
+                _db.Update(movie);              // état Modified -> UPDATE
+                await _db.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                if (!await _db.Movies.AnyAsync(m => m.Id == id)) return NotFound();
+                throw;
+            }
+            return RedirectToAction(nameof(Index));
+        }
+
+        // ================= DELETE =================
+        // GET : page de confirmation
+        public async Task<IActionResult> Delete(int id)
+        {
+            var movie = await _db.Movies.AsNoTracking()
+                                        .Include(m => m.Genre)
+                                        .FirstOrDefaultAsync(m => m.Id == id);
+            if (movie == null) return NotFound();
+            return View(movie);
+        }
+
+        // POST : suppression effective
+        [HttpPost, ActionName("Delete")]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> DeleteConfirmed(int id)
+        {
+            var movie = await _db.Movies.FindAsync(id);
+            if (movie != null)
+            {
+                _db.Movies.Remove(movie);       // état Deleted -> DELETE
+                await _db.SaveChangesAsync();
+            }
+            return RedirectToAction(nameof(Index));
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Rent(int id, int customerId)
+        {
+            var movie = await _db.Movies.FindAsync(id);
+            if (movie == null) return NotFound();
+            if (!movie.IsAvailable) return RedirectToAction(nameof(Details), new { id });
+
+            // 1) écriture dans CinemaRentalDb
+            _rentalDb.Rentals.Add(new Rental { MovieId = id, CustomerId = customerId });
+            await _rentalDb.SaveChangesAsync();
+
+         
+            movie.IsAvailable = false;
+            await _db.SaveChangesAsync();
+
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> Return(int id)
+        {
+            var movie = await _db.Movies.FindAsync(id);
+            if (movie == null) return NotFound();
+            movie.IsAvailable = true;
+            await _db.SaveChangesAsync();
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        [HttpPost]
+        [ValidateAntiForgeryToken]
+        public async Task<IActionResult> AddReview(int id, string author, int? rating, string? comment, string? tags)
+        {
+            if (string.IsNullOrWhiteSpace(author))
+                return RedirectToAction(nameof(Details), new { id });
+
+            var review = new Review
+            {
+                MovieId = id,
+                Author = author.Trim(),
+                Rating = rating is >= 1 and <= 5 ? rating : null,
+                Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(),
+                Tags = string.IsNullOrWhiteSpace(tags)
+                    ? null
+                    : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+            };
+
+            await _reviews.CreateAsync(review); 
+            return RedirectToAction(nameof(Details), new { id });
+        }
+
+        
+        [HttpGet("Movie/released/{year:int:length(4)}/{month:int:range(1,12)?}")]
+        public IActionResult ByRelease(int year, int? month)
+        {
+            if (month is null)
+                return Content($"Films sortis en {year}");
+            return Content($"Films sortis le {month:D2}/{year}");
+        }
+
+        // TP1 Q6 : /Movie/CustomerDetails/2 (clients désormais lus dans la base de location)
+        public async Task<IActionResult> CustomerDetails(int id)
+        {
+            var customer = await _rentalDb.Customers.AsNoTracking().FirstOrDefaultAsync(c => c.Id == id);
+            if (customer == null)
+                return Content("Client introuvable");
+            return Content(customer.Name);
+        }
+
+        private void LoadGenres(object? selected = null)
+        {
+            ViewBag.GenreId = new SelectList(_db.Genres.AsNoTracking().OrderBy(g => g.Name).ToList(),
+                                             "Id", "Name", selected);
+        }
     }
 }
