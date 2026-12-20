@@ -1,0 +1,39 @@
+@model List<aspcoreFirstApp.Models.VM.CustomerIndexViewModel>
+@{
+    ViewData["Title"] = "Clients";
+}
+
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h2>Clients</h2>
+    <a asp-action="Create" class="btn btn-primary">Ajouter un client</a>
+</div>
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Nom</th>
+            <th>Email</th>
+            <th>Abonnement</th>
+            <th>Remise</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var customer in Model)
+        {
+            <tr>
+                <td>@customer.Name</td>
+                <td>@customer.Email</td>
+                <td>@customer.MembershipTypeName</td>
+                <td>@customer.DiscountPercent %</td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<details class="mt-4">
+    <summary>SQL généré par les deux solutions</summary>
+    <h6>Include</h6>
+    <pre>@ViewBag.SqlInclude</pre>
+    <h6>Projection</h6>
+    <pre>@ViewBag.SqlProjection</pre>
+</details>

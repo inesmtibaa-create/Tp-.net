@@ -12,12 +12,15 @@ namespace aspcoreFirstApp.Controllers
         private readonly ApplicationDbContext _db;      
         private readonly RentalDbContext _rentalDb;     
         private readonly ReviewService _reviews;         
+        private readonly RentalService _rentalService;
 
-        public MovieController(ApplicationDbContext db, RentalDbContext rentalDb, ReviewService reviews)
+        public MovieController(ApplicationDbContext db, RentalDbContext rentalDb,
+            ReviewService reviews, RentalService rentalService)
         {
             _db = db;
             _rentalDb = rentalDb;
             _reviews = reviews;
+            _rentalService = rentalService;
         }
 
        
@@ -71,7 +74,7 @@ namespace aspcoreFirstApp.Controllers
                                          .Where(c => _rentalDb.Rentals.Any(r => r.MovieId == id && r.CustomerId == c.Id))
                                          .ToListAsync();
 
-            var vm = new MovieCustomerViewModel
+            var vm = new MovieDetailsViewModel
             {
                 Movie = movie,
                 Customers = renters,
@@ -81,6 +84,7 @@ namespace aspcoreFirstApp.Controllers
             try
             {
                 vm.Reviews = await _reviews.GetByMovieAsync(id);
+                vm.AverageRating = await _reviews.GetAverageRatingAsync(id);
             }
             catch (TimeoutException)
             {
@@ -99,7 +103,7 @@ namespace aspcoreFirstApp.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> Create([Bind("Name,GenreId,IsAvailable")] Movie movie)
+        public async Task<IActionResult> Create([Bind("Name,GenreId")] Movie movie)
         {
             if (!ModelState.IsValid)
             {
@@ -107,7 +111,8 @@ namespace aspcoreFirstApp.Controllers
                 return View(movie);
             }
 
-            _db.Movies.Add(movie);              
+            movie.IsAvailable = true;
+            _db.Movies.Add(movie);
             await _db.SaveChangesAsync();
             return RedirectToAction(nameof(Index));
         }
@@ -177,18 +182,9 @@ namespace aspcoreFirstApp.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> Rent(int id, int customerId)
         {
-            var movie = await _db.Movies.FindAsync(id);
-            if (movie == null) return NotFound();
-            if (!movie.IsAvailable) return RedirectToAction(nameof(Details), new { id });
-
-            // 1) écriture dans CinemaRentalDb
-            _rentalDb.Rentals.Add(new Rental { MovieId = id, CustomerId = customerId });
-            await _rentalDb.SaveChangesAsync();
-
-         
-            movie.IsAvailable = false;
-            await _db.SaveChangesAsync();
-
+            var result = await _rentalService.RentAsync(id, customerId);
+            if (!result.Success)
+                TempData["RentError"] = result.Error;
             return RedirectToAction(nameof(Details), new { id });
         }
 
@@ -205,7 +201,8 @@ namespace aspcoreFirstApp.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
-        public async Task<IActionResult> AddReview(int id, string author, int? rating, string? comment, string? tags)
+        public async Task<IActionResult> AddReview(int id, string author, int? rating,
+            string? comment, string? tags, bool? spoiler, string? language)
         {
             if (string.IsNullOrWhiteSpace(author))
                 return RedirectToAction(nameof(Details), new { id });
@@ -218,7 +215,9 @@ namespace aspcoreFirstApp.Controllers
                 Comment = string.IsNullOrWhiteSpace(comment) ? null : comment.Trim(),
                 Tags = string.IsNullOrWhiteSpace(tags)
                     ? null
-                    : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList()
+                    : tags.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList(),
+                Spoiler = spoiler,
+                Language = string.IsNullOrWhiteSpace(language) ? null : language.Trim()
             };
 
             await _reviews.CreateAsync(review); 

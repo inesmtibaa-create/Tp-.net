@@ -30,4 +30,17 @@ public class ReviewService
                 .ToListAsync();
 
     public Task CreateAsync(Review review) => _reviews.InsertOneAsync(review);
+
+    public async Task<double?> GetAverageRatingAsync(int movieId)
+    {
+        var ratings = await _reviews
+            .Find(r => r.MovieId == movieId && r.Rating != null)
+            .Project(r => r.Rating)
+            .ToListAsync();
+
+        if (ratings.Count == 0)
+            return null;
+
+        return ratings.Where(r => r.HasValue).Average(r => r!.Value);
+    }
 }

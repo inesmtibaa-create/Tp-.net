@@ -116,3 +116,66 @@ En développement, les requêtes SQL s'affichent dans la console : le niveau de 
 | **Outils** | Explorateur de serveur, MySQL Workbench | `mongosh`, MongoDB Compass |
 
 Lancer MongoDB : `docker run -d --name cinema-mongo -p 27017:27017 mongo:7` (ou `docker start cinema-mongo` s'il existe déjà).
+
+---
+
+## TP3 – Relations, seed data et DbContext
+
+### CatalogV2 et SeedCatalog
+
+`CatalogV2` change les clés des genres de `int` vers `Guid` et adapte la clé étrangère
+`Movie.GenreId`. `SeedCatalog` charge les genres depuis `Data/Seed/genres.json` puis ajoute
+les films Inception, Gladiator et Interstellar.
+
+```text
+dotnet ef migrations add CatalogV2 --context ApplicationDbContext --output-dir Migrations/Catalog
+dotnet ef migrations add SeedCatalog --context ApplicationDbContext --output-dir Migrations/Catalog
+```
+
+Les identifiants des genres sont fixes. Ils permettent à EF de reconnaître les mêmes lignes
+lors des migrations suivantes. `Guid.NewGuid()` ne doit pas être utilisé dans
+`OnModelCreating`, car il changerait à chaque exécution.
+
+### Clients et types d'abonnement
+
+`Customer` appartient au contexte de location. Il possède `Email`, `MembershipTypeId`,
+`MembershipType` et la collection `Rentals`. `MembershipType` contient le nom et la remise.
+
+`CustomerController.Index` compare deux requêtes :
+
+- `Include(c => c.MembershipType)` charge le client et son abonnement avec une jointure.
+- `Select(...)` charge uniquement les colonnes utiles dans `CustomerIndexViewModel`.
+
+`AsNoTracking()` est utilisé pour les lectures : les entités ne sont pas suivies par le
+contexte. `ToQueryString()` affiche les deux requêtes SQL dans la vue.
+
+`CustomerController.Create` charge les abonnements dans `ViewBag.Memberships`. En cas
+d'erreur, `ViewBag.Errors` reçoit les messages de `ModelState` et la vue les affiche.
+
+### SeedRental
+
+`SeedRental` ajoute `MembershipTypes`, les colonnes `Email` et `MembershipTypeId` à
+`Customers`, les relations, puis les données de démonstration.
+
+```text
+dotnet ef migrations add SeedRental --context RentalDbContext --output-dir Migrations/Rental
+```
+
+Chaque contexte seed uniquement ses propres tables. `ApplicationDbContext` ne seed pas
+les clients, et `RentalDbContext` ne seed pas les genres ou les films.
+
+### Location sur deux bases
+
+`RentalService.RentAsync` écrit d'abord la ligne `Rental` dans la base de location,
+puis met `Movie.IsAvailable` à `false` dans le catalogue. Cette opération n'est pas
+atomique puisqu'elle touche deux bases.
+
+Si la seconde écriture échoue, le service supprime la ligne de location créée
+(compensation). `IsAvailable` est marqué `[ConcurrencyCheck]` par EF pour détecter une
+modification concurrente. Le contrôleur affiche l'erreur retournée par le service.
+
+### MongoDB et moyenne des avis
+
+`ReviewService` récupère les avis d'un film, insère un avis et calcule la moyenne des
+notes non nulles. `MovieController.Details` transmet les avis, la moyenne et les
+informations SQL à `MovieDetailsViewModel`.

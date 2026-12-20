@@ -30,6 +30,7 @@ builder.Services.AddSingleton<IMongoClient>(_ =>
     return new MongoClient(settings);
 });
 builder.Services.AddScoped<ReviewService>();
+builder.Services.AddScoped<RentalService>();
 
 var app = builder.Build();
 

@@ -1,4 +1,4 @@
-﻿@model aspcoreFirstApp.Models.VM.MovieCustomerViewModel
+﻿@model aspcoreFirstApp.Models.VM.MovieDetailsViewModel
 @{
     ViewData["Title"] = "Détails du Film";
 }
@@ -21,6 +21,11 @@
 
 <div class="details-wrapper">
     <h2>Détails du Film</h2>
+
+    @if (TempData["RentError"] is string rentError)
+    {
+        <div class="alert alert-danger">@rentError</div>
+    }
 
     <div class="details-row">
         <div class="poster">@Model.Movie.Name</div>
@@ -79,6 +84,11 @@
     }
     else
     {
+        @if (Model.AverageRating.HasValue)
+        {
+            <p><strong>Moyenne :</strong> @Model.AverageRating.Value.ToString("0.0") / 5</p>
+        }
+
         @if (!Model.Reviews.Any())
         {
             <p>Aucun avis pour ce film.</p>
@@ -103,8 +113,15 @@
                 </select>
             </div>
             <div class="col-md-7"><input name="comment" class="form-control" placeholder="Commentaire (optionnel)" /></div>
-            <div class="col-md-9"><input name="tags" class="form-control" placeholder="Étiquettes séparées par des virgules (optionnel)" /></div>
-            <div class="col-md-3"><button type="submit" class="btn btn-primary w-100">Ajouter l'avis</button></div>
+            <div class="col-md-6"><input name="tags" class="form-control" placeholder="Étiquettes séparées par des virgules (optionnel)" /></div>
+            <div class="col-md-3"><input name="language" class="form-control" placeholder="Langue (optionnel)" /></div>
+            <div class="col-md-3">
+                <div class="form-check">
+                    <input type="checkbox" name="spoiler" value="true" class="form-check-input" />
+                    <label class="form-check-label">Contient des spoilers</label>
+                </div>
+            </div>
+            <div class="col-md-12"><button type="submit" class="btn btn-primary w-100">Ajouter l'avis</button></div>
         </form>
     }
 

@@ -18,6 +18,8 @@ public class Review
     [BsonIgnoreIfNull] public int? Rating { get; set; }          // note sur 5
     [BsonIgnoreIfNull] public string? Comment { get; set; }
     [BsonIgnoreIfNull] public List<string>? Tags { get; set; }   // étiquettes
+    [BsonIgnoreIfNull] public bool? Spoiler { get; set; }
+    [BsonIgnoreIfNull] public string? Language { get; set; }
 
     public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
 }
