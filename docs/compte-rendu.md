@@ -303,6 +303,19 @@ Chaque contexte a une responsabilité unique :
 
 **Contrepartie :** le lien utilisateur ↔ client traverse deux bases. `ApplicationUser.CustomerId` est donc un simple entier **sans clé étrangère** : une contrainte de clé étrangère ne peut référencer qu'une table de la **même base** ; MySQL ne peut pas vérifier qu'un `Customer` d'une autre base existe. La cohérence doit être assurée par le code (voir Q8), et l'incident d'Id réutilisé (partie I.5) montre ce qui arrive quand elle ne l'est pas.
 
+## II.1 – Mise en place d'Identity
+
+- `ApplicationUser : IdentityUser` avec `City` (string, 100 caractères max) et `CustomerId` (`int?`, sans clé étrangère, voir Q6).
+- `AppIdentityDbContext : IdentityDbContext<ApplicationUser>` (base CinemaIdentityDb), `base.OnModelCreating(builder)` obligatoire pour générer le modèle des tables `AspNet*`.
+- Enregistrement : `AddDefaultIdentity<ApplicationUser>(o => o.SignIn.RequireConfirmedAccount = false).AddRoles<IdentityRole>().AddEntityFrameworkStores<AppIdentityDbContext>()` et `AddRazorPages()`.
+- Pipeline : `UseAuthentication()` avant `UseAuthorization()`, puis `MapRazorPages()`.
+- Politique de mot de passe via `Configure<IdentityOptions>` : 8 caractères minimum, un chiffre, une majuscule, une minuscule ; e-mail unique.
+- Migration dédiée : `dotnet ef migrations add InitialIdentity --context AppIdentityDbContext --output-dir Migrations/Identity`, puis `dotnet ef database update --context AppIdentityDbContext`.
+
+Tables `AspNet*` créées dans CinemaIdentityDb, et colonnes `City` et `CustomerId` dans `AspNetUsers` :
+
+![Tables AspNet et colonne City](screenshots/ii1-tables-aspnet-city.png)
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
@@ -314,3 +327,7 @@ Chaque contexte a une responsabilité unique :
   **Solution implémentée :** `MovieService.CanDeleteMovieAsync` vérifie dans CinemaRentalDb (`Any` → `EXISTS`) qu'aucune location ne référence le film, et `DeleteMovieAsync` refuse la suppression sinon. Le contrôleur n'appelle plus le `DbContext` ; la page de confirmation affiche un avertissement et désactive le bouton. La vraie protection reste côté service (un POST envoyé sans passer par la page est aussi refusé).
 
   ![Suppression d'un film loué refusée](screenshots/integrite-suppression-film-loue.png)
+
+- **II.1 – migration Identity impossible (`Unable to resolve IReviewRepository` / `DbContextOptions<AppIdentityDbContext>`) :** le `Program.cs` local, modifié pour les expériences de Q5, n'avait pas été mis à jour par `git pull`. Résolu en annulant les modifications locales (`git checkout -- Program.cs`) puis en récupérant la version du dépôt.
+- **II.1 – `Access denied for user 'root'@'localhost' (using password: NO)` :** la nouvelle chaîne `IdentityConnection` ne contenait pas le mot de passe MySQL. Résolu en plaçant les chaînes de connexion complètes dans les **User Secrets** (`dotnet user-secrets set "ConnectionStrings:IdentityConnection" ...`), stockés hors du dépôt, plutôt que dans `appsettings.json` versionné.
+- **II.1 – avertissement NU1902 :** `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.13 présentait une vulnérabilité connue (GHSA-47j5-f64q-w7xc). Mise à jour en 10.0.16, avec les paquets EF Core alignés sur la même version.
