@@ -13,6 +13,7 @@ using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
 using aspcoreFirstApp.Models;
+using aspcoreFirstApp.Services;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.UI.Services;
 using Microsoft.AspNetCore.Mvc;
@@ -30,14 +31,17 @@ namespace aspcoreFirstApp.Areas.Identity.Pages.Account
         private readonly IUserEmailStore<ApplicationUser> _emailStore;
         private readonly ILogger<RegisterModel> _logger;
         private readonly IEmailSender _emailSender;
+        private readonly ICustomerService _customerService;   // TP4 II.2
 
         public RegisterModel(
             UserManager<ApplicationUser> userManager,
             IUserStore<ApplicationUser> userStore,
             SignInManager<ApplicationUser> signInManager,
             ILogger<RegisterModel> logger,
-            IEmailSender emailSender)
+            IEmailSender emailSender,
+            ICustomerService customerService)
         {
+            _customerService = customerService;
             _userManager = userManager;
             _userStore = userStore;
             _emailStore = GetEmailStore();
@@ -128,6 +132,19 @@ namespace aspcoreFirstApp.Areas.Identity.Pages.Account
                 if (result.Succeeded)
                 {
                     _logger.LogInformation("User created a new account with password.");
+
+                    // TP4 II.2 / Q8 : création du Customer dans CinemaRentalDb.
+                    // Écriture dans une AUTRE base : si elle échoue, on n'annule pas l'inscription
+                    // (CustomerId reste null) ; le client sera créé à la première location.
+                    try
+                    {
+                        var customerId = await _customerService.EnsureCustomerAsync(user);
+                        _logger.LogInformation("Utilisateur lié au client {CustomerId}.", customerId);
+                    }
+                    catch (Exception ex)
+                    {
+                        _logger.LogWarning(ex, "Création du client différée pour {Email} : elle sera retentée à la première location.", Input.Email);
+                    }
 
                     var userId = await _userManager.GetUserIdAsync(user);
                     var code = await _userManager.GenerateEmailConfirmationTokenAsync(user);

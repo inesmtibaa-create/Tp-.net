@@ -80,6 +80,7 @@ builder.Services.AddScoped<IMovieService, MovieService>();
 
 builder.Services.AddScoped<ReviewService>();
 builder.Services.AddScoped<IRentalService, RentalService>();
+builder.Services.AddScoped<ICustomerService, CustomerService>();   // TP4 II.2 / Q8
 
 var app = builder.Build();
 
