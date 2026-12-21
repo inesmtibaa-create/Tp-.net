@@ -6,10 +6,11 @@ Application de location de films réalisée au fil des TP du module .NET.
 
 | Branche | Contenu |
 |---|---|
-| `main` | TP1, TP2 et TP3 |
-| `tp4-version` | **tout le travail de TP1, TP2 et TP3, plus le TP4** (architecture en couches, repository générique, Identity) |
+| `main` | **projet complet : TP1, TP2, TP3 et TP4** |
+| `tp1-2-3` | état du projet à la fin du TP3 (avant le TP4) |
+| `tp4-version` | branche de travail du TP4 : tout le travail de TP1, TP2 et TP3, plus le TP4 (architecture en couches, repository générique, Identity), fusionnée dans `main` |
 
-La branche `tp4-version` part de l'état final de `main` (TP3) : les TP précédents y sont conservés tels quels et le TP4 est ajouté par-dessus, avec au moins un commit par partie. C'est la branche à évaluer pour le TP4.
+Le TP4 a été développé sur `tp4-version`, à partir de l'état final du TP3, avec au moins un commit par partie, puis fusionné dans `main`. La branche `tp1-2-3` conserve la version d'avant le TP4.
 
 ## Ce que contient chaque TP
 
