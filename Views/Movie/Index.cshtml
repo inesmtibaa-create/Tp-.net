@@ -25,7 +25,10 @@
 <div class="movies-wrapper">
     <div class="d-flex justify-content-between align-items-center mb-3">
         <h2>Liste des Films</h2>
-        <a asp-action="Create" class="btn btn-primary">Nouveau film</a>
+        @if (User.IsInRole(Roles.Admin))
+        {
+            <a asp-action="Create" class="btn btn-primary">Nouveau film</a>
+        }
     </div>
 
     <table class="movies-table">
@@ -68,8 +71,11 @@
                         }
                     </td>
                     <td class="text-nowrap">
-                        <a asp-action="Edit" asp-route-id="@item.Id">Modifier</a> |
-                        <a asp-action="Delete" asp-route-id="@item.Id">Supprimer</a>
+                        @if (User.IsInRole(Roles.Admin))
+                        {
+                            <a asp-action="Edit" asp-route-id="@item.Id">Modifier</a> <span>|</span>
+                            <a asp-action="Delete" asp-route-id="@item.Id">Supprimer</a>
+                        }
                     </td>
                 </tr>
             }

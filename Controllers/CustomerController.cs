@@ -1,11 +1,15 @@
+using aspcoreFirstApp.Data;
 using aspcoreFirstApp.Models;
 using aspcoreFirstApp.Models.VM;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
 namespace aspcoreFirstApp.Controllers;
 
+// II.4 : la liste des clients (données personnelles) est réservée à l'Admin
+[Authorize(Roles = Roles.Admin)]
 public class CustomerController : Controller
 {
     private readonly RentalDbContext _db;

@@ -1,12 +1,17 @@
+using aspcoreFirstApp.Data;
 using aspcoreFirstApp.Models;
 using aspcoreFirstApp.Models.VM;
 using aspcoreFirstApp.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Rendering;
 using Microsoft.EntityFrameworkCore;
 
 namespace aspcoreFirstApp.Controllers
 {
+    // II.4 : par défaut, tout le contrôleur est réservé à l'Admin (création, édition, suppression...).
+    // Les actions publiques sont ouvertes explicitement avec [AllowAnonymous].
+    [Authorize(Roles = Roles.Admin)]
     public class MovieController : Controller
     {
         private readonly ApplicationDbContext _db;      
@@ -29,6 +34,7 @@ namespace aspcoreFirstApp.Controllers
         }
 
        
+        [AllowAnonymous]   // II.4 : liste des films accessible à tous
         [HttpGet("Movie")]
         [HttpGet("Movie/Index")]
         public async Task<IActionResult> Index(string? sortOrder, int page = 1, int pageSize = 5)
@@ -67,6 +73,7 @@ namespace aspcoreFirstApp.Controllers
         }
 
         
+        [AllowAnonymous]   // II.4 : détails accessibles à tous
         public async Task<IActionResult> Details(int id)
         {
             var movie = await _db.Movies.AsNoTracking()
@@ -257,6 +264,8 @@ namespace aspcoreFirstApp.Controllers
 
         [HttpPost]
         [ValidateAntiForgeryToken]
+        // II.4 : un avis nécessite d'être connecté (n'importe quel rôle)
+        [Authorize]
         public async Task<IActionResult> AddReview(int id, string author, int? rating,
             string? comment, string? tags, bool? spoiler, string? language)
         {
@@ -281,6 +290,7 @@ namespace aspcoreFirstApp.Controllers
         }
 
         
+        [AllowAnonymous]
         [HttpGet("Movie/released/{year:int:length(4)}/{month:int:range(1,12)?}")]
         public IActionResult ByRelease(int year, int? month)
         {

@@ -1,0 +1,29 @@
+@model List<aspcoreFirstApp.ViewModels.UserListItemVm>
+@{
+    ViewData["Title"] = "Utilisateurs";
+}
+
+<h1>Utilisateurs</h1>
+<p class="text-muted">@Model.Count compte(s) — page réservée au rôle Admin.</p>
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>E-mail</th>
+            <th>Ville</th>
+            <th>Rôle</th>
+            <th>Client n°</th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var u in Model)
+        {
+            <tr>
+                <td>@u.Email</td>
+                <td>@(u.City ?? "—")</td>
+                <td><span class="badge @(u.Role == "Admin" ? "bg-danger" : "bg-secondary")">@u.Role</span></td>
+                <td>@(u.CustomerId?.ToString() ?? "—")</td>
+            </tr>
+        }
+    </tbody>
+</table>

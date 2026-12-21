@@ -1,9 +1,13 @@
+using aspcoreFirstApp.Data;
 using aspcoreFirstApp.Models;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 
 namespace aspcoreFirstApp.Controllers
 {
+    // II.4 : création / édition / suppression de genre réservées à l'Admin
+    [Authorize(Roles = Roles.Admin)]
     public class GenreController : Controller
     {
         private readonly ApplicationDbContext _db;
@@ -11,6 +15,7 @@ namespace aspcoreFirstApp.Controllers
         // Le contexte est injecté explicitement par le conteneur de services
         public GenreController(ApplicationDbContext db) => _db = db;
 
+        [AllowAnonymous]   // la liste des genres reste publique
         public async Task<IActionResult> Index()
             => View(await _db.Genres.AsNoTracking().ToListAsync());
 

@@ -67,6 +67,9 @@
             </div>
 
             @* ---- TP2 avancé : location (écrit dans 2 bases) ---- *@
+            @* II.4 : guichet admin (louer pour un client choisi / marquer rendu) *@
+            @if (User.IsInRole(Roles.Admin))
+            {
             <div class="block">
                 @if (Model.Movie.IsAvailable)
                 {
@@ -83,6 +86,7 @@
                     </form>
                 }
             </div>
+            }
         </div>
     </div>
 
@@ -114,6 +118,12 @@
             </div>
         }
 
+        @if (!(User.Identity?.IsAuthenticated ?? false))
+        {
+            <p class="mt-2"><a asp-area="Identity" asp-page="/Account/Login">Connectez-vous</a> pour laisser un avis.</p>
+        }
+        else
+        {
         <form asp-action="AddReview" asp-route-id="@Model.Movie.Id" class="row g-2 mt-2">
             <div class="col-md-3"><input name="author" class="form-control" placeholder="Votre nom" required /></div>
             <div class="col-md-2">
@@ -133,10 +143,14 @@
             </div>
             <div class="col-md-12"><button type="submit" class="btn btn-primary w-100">Ajouter l'avis</button></div>
         </form>
+        }
     }
 
     <p class="mt-4">
-        <a asp-action="Edit" asp-route-id="@Model.Movie.Id">Modifier</a> |
+        @if (User.IsInRole(Roles.Admin))
+        {
+            <a asp-action="Edit" asp-route-id="@Model.Movie.Id">Modifier</a> <span>|</span>
+        }
         <a asp-action="Index">&larr; Retour à la liste</a>
     </p>
 </div>

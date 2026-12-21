@@ -5,9 +5,12 @@
 
 <h1>Genres</h1>
 
-<p>
-    <a asp-action="Create" class="btn btn-primary">Nouveau genre</a>
-</p>
+@if (User.IsInRole(Roles.Admin))
+{
+    <p>
+        <a asp-action="Create" class="btn btn-primary">Nouveau genre</a>
+    </p>
+}
 <table class="table table-striped">
     <thead>
         <tr>
