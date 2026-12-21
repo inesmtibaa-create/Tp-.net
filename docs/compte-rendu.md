@@ -400,6 +400,42 @@ Les comptes créés avant cette étape (`CustomerId = NULL`) sont réparés de l
 
 <!-- Q8-TESTS -->
 
+## II.3 – Rôles et compte administrateur (seed)
+
+`IdentitySeeder.SeedAsync` est appelé au démarrage (`Program.cs`, juste après `builder.Build()`, dans un scope car `UserManager` et `RoleManager` sont *scoped*). Il est **idempotent** : il ne crée que ce qui manque, donc un redémarrage ne duplique rien.
+1. Rôles `Admin` et `Customer` créés s'ils n'existent pas (noms centralisés dans `Data/Roles.cs`).
+2. Compte administrateur créé s'il n'existe pas, puis ajouté au rôle `Admin`. Il n'a pas de `Customer` : un compte n'est pas forcément un client (Q6).
+3. Les comptes créés avant l'existence des rôles reçoivent le rôle `Customer` ; les nouvelles inscriptions le reçoivent dans `Register.OnPostAsync`.
+
+![Rôles](screenshots/ii3-roles-utilisateurs.png)
+
+**Mot de passe de l'administrateur hors du code source.** L'e-mail, non sensible, est dans `appsettings.json` (`Admin:Email`). Le mot de passe est lu depuis la configuration :
+
+```csharp
+var adminEmail = config["Admin:Email"];        // appsettings.json
+var adminPassword = config["Admin:Password"];  // User Secrets (dev) ou variable d'environnement (prod)
+```
+
+En développement, il est stocké avec **User Secrets**, dans un fichier `secrets.json` situé **hors du dépôt** (`%APPDATA%\Microsoft\UserSecrets\<UserSecretsId>\`, identifiant déclaré dans le `.csproj`) :
+
+```
+dotnet user-secrets set "Admin:Password" "********"
+```
+
+`IConfiguration` fusionne les sources dans cet ordre, la dernière l'emportant : `appsettings.json` → `appsettings.Development.json` → User Secrets (en Development uniquement) → variables d'environnement. En production, on utilise la variable d'environnement `Admin__Password` (`__` remplace `:`). Si le mot de passe n'est pas configuré, l'application démarre quand même et journalise un avertissement sans créer l'admin.
+
+Preuve que le mot de passe n'apparaît nulle part dans le dépôt (seule la **clé** de configuration est présente) :
+
+```
+$ git grep -n "Admin:Password\|<mot de passe>"
+Data/IdentitySeeder.cs:30:   //    développement (dotnet user-secrets set "Admin:Password" "...") ou de la variable
+Data/IdentitySeeder.cs:33:   var adminPassword = config["Admin:Password"];
+Data/IdentitySeeder.cs:37:   logger.LogWarning("Admin:Email ou Admin:Password non configuré : ...
+Data/IdentitySeeder.cs:38:   "Utilisez : dotnet user-secrets set \"Admin:Password\" \"<mot de passe>\"");
+```
+
+Les chaînes de connexion MySQL (qui contiennent le mot de passe root) sont stockées de la même façon dans les User Secrets.
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
