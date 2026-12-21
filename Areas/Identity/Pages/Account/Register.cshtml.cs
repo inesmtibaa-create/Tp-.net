@@ -12,6 +12,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authorization;
+using aspcoreFirstApp.Data;
 using aspcoreFirstApp.Models;
 using aspcoreFirstApp.Services;
 using Microsoft.AspNetCore.Identity;
@@ -132,6 +133,9 @@ namespace aspcoreFirstApp.Areas.Identity.Pages.Account
                 if (result.Succeeded)
                 {
                     _logger.LogInformation("User created a new account with password.");
+
+                    // TP4 II.3 : toute personne qui s'inscrit est un client
+                    await _userManager.AddToRoleAsync(user, Roles.Customer);
 
                     // TP4 II.2 / Q8 : création du Customer dans CinemaRentalDb.
                     // Écriture dans une AUTRE base : si elle échoue, on n'annule pas l'inscription

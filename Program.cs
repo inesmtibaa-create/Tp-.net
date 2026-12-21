@@ -84,6 +84,12 @@ builder.Services.AddScoped<ICustomerService, CustomerService>();   // TP4 II.2 /
 
 var app = builder.Build();
 
+// TP4 II.3 - Seed des rôles et du compte administrateur (idempotent)
+using (var scope = app.Services.CreateScope())
+{
+    await IdentitySeeder.SeedAsync(scope.ServiceProvider);
+}
+
 if (!app.Environment.IsDevelopment())
 {
     app.UseExceptionHandler("/Home/Error");
