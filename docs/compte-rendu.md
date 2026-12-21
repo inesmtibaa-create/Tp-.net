@@ -460,7 +460,17 @@ Les chaînes de connexion MySQL (qui contiennent le mot de passe root) sont stoc
 | 5 | admin | `/Genre/Create`, création de « Drame » | genre créé (scénario III-7) |
 | 6 | admin | menu Utilisateurs | e-mails, villes et rôles affichés (scénario III-8) |
 
-<!-- II4-CAPTURES -->
+**Résultats :**
+
+Anonyme : liste des films sans aucun bouton d'administration ni lien « Mes locations » (test 1).
+
+![Anonyme : liste en lecture seule](screenshots/iii1-anonyme-films.png)
+
+Admin : la même page affiche « Nouveau film », « Modifier | Supprimer » et les liens « Clients » / « Utilisateurs » (test 5).
+
+![Admin : actions d'administration visibles](screenshots/ii4-admin-films-boutons.png)
+
+Tests 2 à 4 : voir les captures de Q9 ci-dessous ; test 6 : voir III-8.
 
 ## Q9 – Non connecté vs connecté sans le bon rôle
 
@@ -473,7 +483,15 @@ Même action `[Authorize(Roles = "Admin")]` (`/Genre/Create`), deux visiteurs ; 
 
 Le middleware d'autorisation appelle `ChallengeAsync` dans le premier cas et `ForbidAsync` dans le second. Le schéma d'authentification par **cookie** d'Identity transforme ces deux résultats en **redirections** (302) vers `LoginPath` et `AccessDeniedPath`, car un navigateur est mieux servi par une page que par un code d'erreur brut. Le `ReturnUrl` permet de revenir à la page demandée après connexion ; il n'a pas d'utilité pour l'accès refusé, puisque se reconnecter avec le même compte ne changerait rien. Une API authentifiée par jeton (JWT) renverrait directement **401** et **403**.
 
-<!-- Q9-CAPTURES -->
+**Observé :**
+
+1. Anonyme → `/Genre/Create` : la requête `Create` répond **302**, suivie de `Login?ReturnUrl=%2FGenre%2FCreate` en 200 (challenge).
+
+![Anonyme : 302 vers Login](screenshots/iii2-q9-anonyme-302-login.png)
+
+2. Connecté en client (test2) → `/UserManagement` (même règle `Admin`) : la requête répond **302**, suivie de `AccessDenied?ReturnUrl=%2FUserManagement` en 200 et de la page « Access denied » (forbid). L'utilisateur reste connecté (« Bonjour test2@mail.com »).
+
+![Client : 302 vers AccessDenied](screenshots/iii6-q9-client-302-accessdenied.png)
 
 ## II.5 – Louer un film et « Mes locations »
 
@@ -564,16 +582,22 @@ Application lancée telle qu'elle est livrée (aucun code de test actif, `Tp4:De
 
 | # | Profil | Action | Résultat attendu | Obtenu |
 |---|---|---|---|---|
-| III-1 | anonyme | ouvrir `/Movie`, puis la fiche d'un film | liste visible ; pas de Nouveau / Modifier / Supprimer ; pas de lien « Mes locations » ; « Connectez-vous pour louer ce film » | |
-| III-2 | anonyme | cliquer « Connectez-vous pour louer », ou taper `/Rental/MesLocations` | redirection vers la page de connexion avec `ReturnUrl` | |
+| III-1 | anonyme | ouvrir `/Movie`, puis la fiche d'un film | liste visible ; pas de Nouveau / Modifier / Supprimer ; pas de lien « Mes locations » ; « Connectez-vous pour louer ce film » | ✅ |
+| III-2 | anonyme | cliquer « Connectez-vous pour louer », ou taper `/Rental/MesLocations` | redirection vers la page de connexion avec `ReturnUrl` | ✅ (302 → Login) |
 | III-3 | nouveau visiteur | s'inscrire avec une ville | compte créé, rôle Customer, `Customer` créé et `CustomerId` renseigné (voir Q8) | ✅ voir II.2 |
 | III-4 | client | louer un film disponible | redirection vers « Mes locations », la location y figure | ✅ voir II.5 |
 | III-5 | autre client | ouvrir / louer le même film | « Indisponible » ; en cas de clic simultané, message de concurrence | ✅ voir II.5 et Q10 |
-| III-6 | client | taper `/Genre/Create` et `/UserManagement` | page « Access denied » (302 vers AccessDenied, voir Q9) | |
+| III-6 | client | taper `/Genre/Create` et `/UserManagement` | page « Access denied » (302 vers AccessDenied, voir Q9) | ✅ |
 | III-7 | admin | créer le genre « Drame » | genre créé, visible dans la liste | |
-| III-8 | admin | menu « Utilisateurs » | e-mails, villes, rôles et n° client de tous les comptes | |
+| III-8 | admin | menu « Utilisateurs » | e-mails, villes, rôles et n° client de tous les comptes | ✅ |
 
-<!-- III-CAPTURES -->
+Captures III-1, III-2 et III-6 : voir II.4 et Q9 ci-dessus.
+
+**III-8 – Liste des utilisateurs (admin)** : 5 comptes ; l'admin n'a ni ville ni client, chaque Customer a son n° client (le compte sans ville a été créé avant l'ajout du champ City en II.1.8). L'adresse personnelle est masquée.
+
+![Utilisateurs](screenshots/iii8-utilisateurs.png)
+
+<!-- III7-CAPTURE -->
 
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
