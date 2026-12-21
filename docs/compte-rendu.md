@@ -97,7 +97,25 @@ ORDER BY `m0`.`Name`, `m0`.`Id`
 
 ![EarlyToList](screenshots/i4-5-early-tolist.png)
 
-<!-- I4-TRACES : traces SQL Paged page 2 / EarlyToList à ajouter -->
+**Trace réellement exécutée – version correcte (page 2)** :
+
+```sql
+-- Parameters=[@genreId (Guid), @p (Int32)]
+SELECT `m0`.`Id`, `m0`.`GenreId`, `m0`.`ImagePath`, `m0`.`IsAvailable`, `m0`.`Name`, `g`.`Id`, `g`.`Name`
+FROM (
+    SELECT `m`.`Id`, `m`.`GenreId`, `m`.`ImagePath`, `m`.`IsAvailable`, `m`.`Name`
+    FROM `Movies` AS `m`
+    WHERE `m`.`IsAvailable` AND (`m`.`GenreId` = @genreId)
+    ORDER BY `m`.`Name`, `m`.`Id`
+    LIMIT @p OFFSET @p
+) AS `m0`
+INNER JOIN `Genres` AS `g` ON `m0`.`GenreId` = `g`.`Id`
+ORDER BY `m0`.`Name`, `m0`.`Id`
+```
+
+En page 2 avec `pageSize = 2`, `Take(2)` et `Skip(2)` valent tous deux 2 : EF Core n'envoie qu'**un seul paramètre** `@p`, utilisé pour `LIMIT` et pour `OFFSET`. Les valeurs sont paramétrées (pas concaténées dans le SQL), ce qui protège de l'injection SQL et permet à MySQL de réutiliser le plan d'exécution.
+
+<!-- I4-EARLY : trace EarlyToList à ajouter -->
 
 ## Q4 – Historique des locations sur deux contextes
 
