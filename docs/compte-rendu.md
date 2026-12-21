@@ -316,6 +316,24 @@ Tables `AspNet*` créées dans CinemaIdentityDb, et colonnes `City` et `Customer
 
 ![Tables AspNet et colonne City](screenshots/ii1-tables-aspnet-city.png)
 
+### II.1.8 – Pages Identity scaffoldées et champ City
+
+Les pages d'Identity fournies par `AddDefaultIdentity` sont compilées dans le paquet `Microsoft.AspNetCore.Identity.UI` (Razor Class Library) et ne sont pas modifiables. Le scaffolding copie leur code source dans `Areas/Identity/Pages/Account/` ; une page du projet est prioritaire sur celle du paquet au même chemin :
+
+```
+dotnet aspnet-codegenerator identity -dc aspcoreFirstApp.Data.AppIdentityDbContext --files "Account.Register;Account.Login;Account.Logout"
+```
+
+`-dc` réutilise le contexte existant (sinon l'outil en crée un nouveau et modifie `Program.cs`), `--files` limite la génération aux trois pages demandées.
+
+Ajout de `City` : propriété `City` dans `InputModel` (`[Required]`, `[StringLength(100)]`), champ « Ville » dans `Register.cshtml`, et `user.City = Input.City` dans `OnPostAsync` **avant** `CreateAsync`. Validation côté serveur et client :
+
+![Ville obligatoire](screenshots/ii1-8-register-ville-obligatoire.png)
+
+Le compte créé a bien sa ville en base ; `CustomerId` reste `NULL` jusqu'à la partie II.2 :
+
+![City en base](screenshots/ii1-8-aspnetusers-city.png)
+
 ## Q7 – Inverser `UseAuthentication` et `UseAuthorization`
 
 Les middlewares s'exécutent **dans l'ordre de déclaration** :
