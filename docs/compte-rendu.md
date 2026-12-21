@@ -354,6 +354,39 @@ Test avec une action temporaire `[Authorize] Secret()`.
 
 **Règle :** `UseRouting()` → `UseAuthentication()` → `UseAuthorization()` → mapping des endpoints.
 
+## II.2 / Q8 – Inscription liée au client : deux écritures, deux bases
+
+À l'inscription, deux écritures sont nécessaires : l'`ApplicationUser` dans **CinemaIdentityDb** (`UserManager.CreateAsync`) et le `Customer` dans **CinemaRentalDb**, puis la mise à jour de `ApplicationUser.CustomerId`. Il n'existe **aucune transaction commune** aux deux bases (deux `DbContext`, deux connexions).
+
+**Si la seconde écriture échoue**, l'utilisateur existe et peut se connecter, mais il n'a pas de client : `CustomerId` est `NULL` et il ne pourrait jamais louer. Les deux bases sont incohérentes.
+
+**Stratégie 1 – compensation :** si la création du client échoue, on annule la première écriture (`UserManager.DeleteAsync(user)`) et on affiche une erreur.
+- ✔ État final cohérent dans le cas simple.
+- ✘ La compensation est elle-même une écriture qui peut échouer (la base est peut-être indisponible) : on retombe dans l'incohérence, sans plus aucun moyen de la corriger.
+- ✘ Mauvaise expérience : l'inscription échoue pour une raison qui ne concerne pas le compte.
+- ✘ Cas plus subtil : le client est créé mais l'enregistrement de `CustomerId` échoue → client orphelin, et un nouvel essai crée un doublon.
+
+**Stratégie 2 – création paresseuse :** le client n'est pas indispensable pour s'inscrire, seulement pour louer. On le crée à la première opération qui en a besoin.
+- ✔ L'inscription ne dépend plus de CinemaRentalDb.
+- ✔ L'état se **répare tout seul** : tant que `CustomerId` est `NULL`, chaque location retente la création.
+- ✘ Un utilisateur peut exister temporairement sans client (état prévu et géré).
+
+**Choix implémenté – création paresseuse et idempotente (`CustomerService.EnsureCustomerAsync`)**, appelée à deux endroits :
+1. à l'inscription (`Register.OnPostAsync`), dans un `try/catch` : en cas d'échec, l'inscription n'est **pas** annulée, l'erreur est journalisée ;
+2. avant toute location / « Mes locations » (partie II.5) : filet de sécurité qui répare un compte sans client.
+
+`EnsureCustomerAsync` est **idempotente** (on peut l'appeler plusieurs fois sans effet de bord) :
+1. si `CustomerId` pointe vers un client existant → on le renvoie ;
+2. sinon, si un client avec le même e-mail existe déjà (création réussie mais lien non enregistré lors d'un essai précédent) → on le **réutilise** (pas de doublon) ;
+3. sinon on crée le client (nom = e-mail, abonnement Standard) ;
+4. on enregistre `CustomerId` via `UserManager.UpdateAsync`.
+
+C'est plus robuste que la compensation : aucune étape ne laisse d'état impossible à corriger, et chaque nouvel appel converge vers l'état cohérent.
+
+Les comptes créés avant cette étape (`CustomerId = NULL`) sont réparés de la même manière.
+
+<!-- Q8-TESTS -->
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
