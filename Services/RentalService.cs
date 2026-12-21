@@ -11,53 +11,82 @@ public class RentalService : IRentalService
     private readonly IGenericRepository<Movie> _movies;       // CinemaDb
     private readonly IGenericRepository<Rental> _rentals;     // CinemaRentalDb
     private readonly IGenericRepository<Customer> _customers; // CinemaRentalDb
+    private readonly IConfiguration _configuration;
 
     public RentalService(IGenericRepository<Movie> movies,
-        IGenericRepository<Rental> rentals, IGenericRepository<Customer> customers)
+        IGenericRepository<Rental> rentals, IGenericRepository<Customer> customers,
+        IConfiguration configuration)
     {
         _movies = movies;
         _rentals = rentals;
         _customers = customers;
+        _configuration = configuration;
     }
 
+    // II.5 / Q10 : louer un film = 2 écritures dans 2 bases.
+    // Ordre choisi : on RÉSERVE d'abord le film (CinemaDb), puis on crée la location (CinemaRentalDb).
+    // La réservation est protégée par [ConcurrencyCheck] sur Movie.IsAvailable :
+    //   UPDATE Movies SET IsAvailable = 0 WHERE Id = @id AND IsAvailable = 1
+    // Si un autre client a réservé le film entre notre lecture et notre UPDATE, 0 ligne est
+    // modifiée -> DbUpdateConcurrencyException -> on refuse, sans avoir créé de location.
     public async Task<RentalResult> RentAsync(int movieId, int customerId)
     {
         var movie = await _movies.GetByIdAsync(movieId);   // suivi par le change tracker
         if (movie is null)
             return new RentalResult(false, "Film introuvable.");
+
         if (!movie.IsAvailable)
-            return new RentalResult(false, "Ce film est déjà loué.");
+        {
+            // Message métier différent si c'est le client lui-même qui a déjà le film (scénario III-5)
+            var lastRenter = await _rentals.Query()
+                .Where(r => r.MovieId == movieId)
+                .OrderByDescending(r => r.RentedAt)
+                .Select(r => (int?)r.CustomerId)
+                .FirstOrDefaultAsync();
+            return new RentalResult(false, lastRenter == customerId
+                ? "Vous louez déjà ce film."
+                : "Ce film est déjà loué par un autre client.");
+        }
+
         if (!await _customers.Query().AnyAsync(c => c.Id == customerId))
             return new RentalResult(false, "Client introuvable.");
 
+        // Q10 - test : élargit la fenêtre entre la lecture et l'écriture (0 par défaut)
+        var delayMs = _configuration.GetValue<int>("Tp4:DelaiLocationMs");
+        if (delayMs > 0)
+            await Task.Delay(delayMs);
+
+        // Écriture 1 (CinemaDb) : réserver le film, avec contrôle de concurrence
+        movie.IsAvailable = false;
+        try
+        {
+            await _movies.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            return new RentalResult(false,
+                "Ce film vient d'être loué par un autre client. Choisissez un autre film.");
+        }
+
+        // Écriture 2 (CinemaRentalDb) : créer la location
         var rental = new Rental
         {
             MovieId = movieId,
             CustomerId = customerId,
             RentedAt = DateTime.UtcNow
         };
-
-        await _rentals.AddAsync(rental);
-        await _rentals.SaveChangesAsync();          // écriture 1 : CinemaRentalDb
-
-        movie.IsAvailable = false;
-
         try
         {
-            await _movies.SaveChangesAsync();       // écriture 2 : CinemaDb
+            await _rentals.AddAsync(rental);
+            await _rentals.SaveChangesAsync();
             return new RentalResult(true);
-        }
-        catch (DbUpdateConcurrencyException)
-        {
-            await CompensateAsync(rental);
-            return new RentalResult(false,
-                "Le film a été modifié pendant la location. Veuillez réessayer.");
         }
         catch (DbUpdateException)
         {
-            await CompensateAsync(rental);
-            return new RentalResult(false,
-                "Impossible de mettre à jour le catalogue. La location a été annulée.");
+            // Compensation : on libère le film réservé à l'étape 1
+            movie.IsAvailable = true;
+            await _movies.SaveChangesAsync();
+            return new RentalResult(false, "Impossible d'enregistrer la location. Le film a été libéré, réessayez.");
         }
     }
 
@@ -82,6 +111,7 @@ public class RentalService : IRentalService
         {
             RentalId = r.Id,
             MovieId = r.MovieId,
+            CustomerId = r.CustomerId,
             MovieTitle = titles.TryGetValue(r.MovieId, out var name) ? name : "(film supprimé)",
             RentedAt = r.RentedAt
         }).ToList();
@@ -107,6 +137,7 @@ public class RentalService : IRentalService
         {
             RentalId = r.Id,
             MovieId = r.MovieId,
+            CustomerId = r.CustomerId,
             MovieTitle = titles.TryGetValue(r.MovieId, out var name) ? name : "(film supprimé)",
             RentedAt = r.RentedAt
         }).ToList();
@@ -195,16 +226,40 @@ public class RentalService : IRentalService
         return counts.Count == 0 ? 0 : Math.Round(counts.Average(), 2);
     }
 
+    // ===================== II.5 / Q11 - Détail d'une location =====================
+
+    // VULNÉRABLE (IDOR) : renvoie n'importe quelle location à partir de son identifiant.
+    // Un client peut lire la location d'un autre en changeant l'Id dans l'URL.
+    public Task<RentalHistoryItemVm?> GetRentalUnsafeAsync(int rentalId) =>
+        LoadRentalAsync(_rentals.Query().Where(r => r.Id == rentalId));
+
+    // CORRIGÉ : le filtre de propriété fait partie de la requête (WHERE Id = @id AND CustomerId = @customerId).
+    // Inexistante ou appartenant à un autre client : même résultat (null -> 404), pour ne pas
+    // révéler l'existence des locations des autres.
+    public Task<RentalHistoryItemVm?> GetRentalForCustomerAsync(int rentalId, int customerId) =>
+        LoadRentalAsync(_rentals.Query().Where(r => r.Id == rentalId && r.CustomerId == customerId));
+
+    private async Task<RentalHistoryItemVm?> LoadRentalAsync(IQueryable<Rental> query)
+    {
+        var rental = await query.AsNoTracking().FirstOrDefaultAsync();
+        if (rental is null)
+            return null;
+
+        var titles = await LoadTitlesAsync(new List<int> { rental.MovieId });
+        return new RentalHistoryItemVm
+        {
+            RentalId = rental.Id,
+            MovieId = rental.MovieId,
+            CustomerId = rental.CustomerId,
+            MovieTitle = titles.TryGetValue(rental.MovieId, out var name) ? name : "(film supprimé)",
+            RentedAt = rental.RentedAt
+        };
+    }
+
     // Titres des films en UNE requête (WHERE Id IN (...)) : évite le N+1 (Q4)
     private Task<Dictionary<int, string>> LoadTitlesAsync(List<int> movieIds) =>
         _movies.Query()
                .AsNoTracking()
                .Where(m => movieIds.Contains(m.Id))
                .ToDictionaryAsync(m => m.Id, m => m.Name);
-
-    private async Task CompensateAsync(Rental rental)
-    {
-        _rentals.Remove(rental);
-        await _rentals.SaveChangesAsync();
-    }
 }

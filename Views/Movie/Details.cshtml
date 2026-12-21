@@ -70,6 +70,25 @@
             </div>
             }
 
+            @* ---- II.5 : location par l'utilisateur connecté ---- *@
+            <div class="block">
+                @if (!Model.Movie.IsAvailable)
+                {
+                    <span class="badge bg-secondary">Indisponible</span>
+                }
+                else if (User.Identity?.IsAuthenticated ?? false)
+                {
+                    <form asp-controller="Rental" asp-action="Louer" asp-route-movieId="@Model.Movie.Id" method="post">
+                        <button type="submit" class="btn btn-success">Louer ce film</button>
+                    </form>
+                }
+                else
+                {
+                    <a asp-area="Identity" asp-page="/Account/Login"
+                       asp-route-returnUrl="@Url.Action("Details", "Movie", new { id = Model.Movie.Id })">Connectez-vous pour louer ce film</a>
+                }
+            </div>
+
             @* ---- TP2 avancé : location (écrit dans 2 bases) ---- *@
             @* II.4 : guichet admin (louer pour un client choisi / marquer rendu) *@
             @if (User.IsInRole(Roles.Admin))

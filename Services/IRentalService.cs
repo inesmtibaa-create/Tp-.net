@@ -26,4 +26,10 @@ public interface IRentalService
     // 12. Moyenne du nombre de locations par client ; 12 bis : clients ayant loué uniquement
     Task<double> GetAverageRentalsPerCustomerAsync();
     Task<double> GetAverageRentalsPerRentingCustomerAsync();
+
+    // ===== II.5 / Q11 - Détail d'une location =====
+    // VERSION VULNÉRABLE (démonstration Q11) : aucune vérification de propriété
+    Task<RentalHistoryItemVm?> GetRentalUnsafeAsync(int rentalId);
+    // Version corrigée : renvoie null si la location n'existe pas OU n'appartient pas au client
+    Task<RentalHistoryItemVm?> GetRentalForCustomerAsync(int rentalId, int customerId);
 }
