@@ -520,7 +520,13 @@ dotnet user-secrets set "Tp4:DelaiLocationMs" "5000"
 
 Deux navigateurs (ou une fenêtre normale + une privée) connectés avec deux comptes clients différents, même film disponible, clic sur « Louer » dans les deux en moins de 5 s. Attendu : le premier arrive sur *Mes locations*, le second revient sur la fiche avec le message de concurrence ; une seule ligne dans `Rentals`. Ensuite : `dotnet user-secrets remove "Tp4:DelaiLocationMs"`.
 
-<!-- Q10-CAPTURES -->
+**Résultat obtenu.** Avec `Tp4:DelaiLocationMs = 5000`, deux clients (fenêtre normale et fenêtre privée, test2) ouvrent le film « test1 » (Id 11), affiché **disponible** des deux côtés, et cliquent sur *Louer* à quelques secondes d'intervalle :
+
+![Deux clients, même film disponible](screenshots/q10-1-deux-onglets.png)
+
+Le premier obtient sa location (n° 8 dans *Mes locations*) ; le second, qui avait pourtant passé la vérification de disponibilité, revient sur la fiche avec « Ce film vient d'être loué par un autre client » : son `UPDATE ... WHERE IsAvailable = 1` a affecté 0 ligne, d'où la `DbUpdateConcurrencyException`. Aucune location n'a été créée pour lui.
+
+![Le second client reçoit le message de concurrence](screenshots/q10-2-concurrence.png)
 
 ## Q11 – Changer l'identifiant dans l'URL : `/Rental/Details/{id}`
 
