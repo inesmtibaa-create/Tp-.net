@@ -50,6 +50,10 @@ Un seul `_genres.SaveChangesAsync()` enregistre le genre **et** le film ajouté 
 
 Hériter obligerait `ReviewRepository` à implémenter ces méthodes avec `NotImplementedException`, ce qui viole le **principe de substitution de Liskov** (une classe doit respecter le contrat qu'elle annonce) et le **principe de ségrégation des interfaces** (ne pas imposer des méthodes inutiles). `IReviewRepository` expose donc uniquement ce que MongoDB fait réellement (`GetByMovieAsync`, `GetRatingsAsync`, `AddAsync`). Le calcul de la moyenne (règle métier) reste dans `ReviewService`.
 
+Test : la page Détails affiche les avis MongoDB et la moyenne (2,0 / 5) via `ReviewService` → `IReviewRepository` ; le refactoring n'a rien cassé.
+
+![ReviewRepository MongoDB](screenshots/q3-2-reviewrepository-mongodb.png)
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
