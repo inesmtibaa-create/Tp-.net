@@ -385,6 +385,11 @@ C'est plus robuste que la compensation : aucune étape ne laisse d'état impossi
 
 Les comptes créés avant cette étape (`CustomerId = NULL`) sont réparés de la même manière.
 
+**Test 1 – inscription normale (scénario III-3) :** `test2@mail.com` s'inscrit avec la ville Tunis ; un `Customer` n°5 est créé dans CinemaRentalDb (nom = e-mail, abonnement Standard `MembershipTypeId = 1`) et son identifiant est enregistré dans `AspNetUsers.CustomerId`. Les comptes créés avant la partie II.2 ont encore `CustomerId = NULL`.
+
+![AspNetUsers.CustomerId](screenshots/q8-1-aspnetusers-customerid.png)
+![Customer créé](screenshots/q8-2-customers-cree.png)
+
 <!-- Q8-TESTS -->
 
 ## Ce qui n'a pas marché et comment je l'ai résolu
