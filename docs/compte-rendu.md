@@ -54,7 +54,27 @@ Test : la page Détails affiche les avis MongoDB et la moyenne (2,0 / 5) via `Re
 
 ![ReviewRepository MongoDB](screenshots/q3-2-reviewrepository-mongodb.png)
 
+## Q4 – Historique des locations sur deux contextes
+
+`Rental` est dans CinemaRentalDb (`RentalDbContext`) et `Movie` dans CinemaDb (`ApplicationDbContext`). Une requête LINQ to Entities est traduite en **un seul SQL**, exécuté sur **une seule connexion** vers **une seule base**. Un `join` entre les deux contextes demanderait un SQL lisant deux bases via deux connexions différentes : EF Core refuse et lève une exception.
+
+![Join entre deux contextes](screenshots/q4-1-join-deux-contextes.png)
+
+**Stratégie en deux requêtes** (`RentalService.GetRentalHistoryAsync`) :
+1. Requête 1 (CinemaRentalDb) : les locations du client, triées par date décroissante.
+2. On extrait les `MovieId` distincts.
+3. Requête 2 (CinemaDb) : tous les titres en une seule fois avec `Where(m => movieIds.Contains(m.Id))`, traduit en `WHERE Id IN (...)`, puis `ToDictionaryAsync`.
+4. Jointure **en mémoire** (LINQ to Objects) pour construire les `RentalHistoryItemVm`.
+
+**Risque évité : le N+1.** La version naïve charge le film dans une boucle (`foreach` location → une requête `Movies`) : 1 requête pour les locations + N requêtes pour les films, soit 101 allers-retours pour 100 locations. Notre version fait **toujours 2 requêtes**, quel que soit le nombre de locations.
+
+<!-- Q4-N+1 et Q4-History : captures à ajouter -->
+
+Remarque : comme il n'existe pas de clé étrangère entre les deux bases, une location peut pointer vers un film supprimé du catalogue. Le service le gère en affichant « (film supprimé) » au lieu de planter.
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
 - **Q3 – `IActionResult` introuvable dans `MovieRepository.cs` :** l'action de test avait été collée dans le repository au lieu du contrôleur. Un repository ne renvoie jamais de réponse HTTP ; l'action a été déplacée dans `RepoTestController`.
+- **Q4 – erreurs de compilation dans `RepoTestController` :** `AsNoTracking`/`ToListAsync` introuvables faute de `using Microsoft.EntityFrameworkCore;` (C# choisissait le mauvais `ToListAsync`, celui d'`AsyncEnumerable`), et champ `_rentalService` non déclaré. Corrigé en ajoutant la directive et le paramètre du constructeur.
+- **Q4 – titres `null` / « (film supprimé) » :** les anciennes locations pointaient vers des films supprimés (Id 1 et 8). Sans clé étrangère entre les deux bases, rien n'empêche ces orphelins. Résolu en louant un film existant pour le test.
