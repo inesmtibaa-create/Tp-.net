@@ -285,6 +285,24 @@ En *Development*, `WebApplication.CreateBuilder` active `ValidateScopes` et `Val
 
 **Solution :** garder `MovieService` en *scoped* (même durée de vie que ses dépendances). Si un singleton a réellement besoin d'un `DbContext` (ex. service d'arrière-plan), il doit injecter `IServiceScopeFactory` et créer un scope à chaque utilisation, ou utiliser `IDbContextFactory<T>`.
 
+## Q6 – Où placer Identity ?
+
+**Choix : un troisième contexte dédié, `AppIdentityDbContext : IdentityDbContext<ApplicationUser>`, dans sa propre base `CinemaIdentityDb`.**
+
+Chaque contexte a une responsabilité unique :
+
+| Contexte | Base | Responsabilité |
+|---|---|---|
+| `ApplicationDbContext` (catalogue) | CinemaDb | films et genres : ce que l'on loue |
+| `RentalDbContext` | CinemaRentalDb | clients, abonnements, locations : l'activité commerciale |
+| `AppIdentityDbContext` | CinemaIdentityDb | comptes, mots de passe hachés, rôles, connexions : la **sécurité** |
+
+- **Dans le catalogue ?** Non : les films n'ont aucun lien avec l'authentification. On mélangerait des données publiques (catalogue) et des données sensibles (hachés de mots de passe, jetons), et chaque migration du catalogue embarquerait les ~7 tables `AspNet*`.
+- **Dans `RentalDbContext` ?** C'est l'option la plus tentante, car un utilisateur correspond à un client. Mais un compte n'est pas un client : l'administrateur a un compte sans être client, et un client peut exister sans compte (clients saisis en TP2). Hériter `RentalDbContext` de `IdentityDbContext` couplerait le domaine métier au framework de sécurité.
+- **Contexte dédié (retenu) :** responsabilité unique, migrations indépendantes (`Migrations/Identity`), droits d'accès séparables (la base des comptes peut être mieux protégée), et Identity peut évoluer (ou être remplacé par un fournisseur externe) sans toucher au métier.
+
+**Contrepartie :** le lien utilisateur ↔ client traverse deux bases. `ApplicationUser.CustomerId` est donc un simple entier **sans clé étrangère** : une contrainte de clé étrangère ne peut référencer qu'une table de la **même base** ; MySQL ne peut pas vérifier qu'un `Customer` d'une autre base existe. La cohérence doit être assurée par le code (voir Q8), et l'incident d'Id réutilisé (partie I.5) montre ce qui arrive quand elle ne l'est pas.
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.

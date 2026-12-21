@@ -1,6 +1,8 @@
+using aspcoreFirstApp.Data;
 using aspcoreFirstApp.Models;
 using aspcoreFirstApp.Repositories;
 using aspcoreFirstApp.Services;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microting.EntityFrameworkCore.MySql.Infrastructure;
 using MongoDB.Driver;
@@ -21,6 +23,27 @@ builder.Services.AddDbContext<RentalDbContext>(options =>
         // MySQL ne connaît pas les schémas : on ignore HasDefaultSchema("rental")
         mySql => mySql.SchemaBehavior(MySqlSchemaBehavior.Ignore)));
 
+
+// ===== TP4 II.1 - Identity (Q6 : troisième contexte, base CinemaIdentityDb) =====
+var identityCs = builder.Configuration.GetConnectionString("IdentityConnection");
+builder.Services.AddDbContext<AppIdentityDbContext>(options =>
+    options.UseMySql(identityCs, Microsoft.EntityFrameworkCore.ServerVersion.AutoDetect(identityCs)));
+
+builder.Services.AddDefaultIdentity<ApplicationUser>(o => o.SignIn.RequireConfirmedAccount = false)
+    .AddRoles<IdentityRole>()
+    .AddEntityFrameworkStores<AppIdentityDbContext>();
+builder.Services.AddRazorPages();   // les pages Identity (Register, Login...) sont des Razor Pages
+
+// II.1.6 - Politique de mot de passe
+builder.Services.Configure<IdentityOptions>(o =>
+{
+    o.Password.RequiredLength = 8;
+    o.Password.RequireDigit = true;
+    o.Password.RequireUppercase = true;
+    o.Password.RequireLowercase = true;
+    o.Password.RequireNonAlphanumeric = false;
+    o.User.RequireUniqueEmail = true;
+});
 
 builder.Services.Configure<MongoDbSettings>(builder.Configuration.GetSection("MongoDb"));
 builder.Services.AddSingleton<IMongoClient>(_ =>
@@ -68,6 +91,8 @@ if (!app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 app.UseRouting();
+// Q7 : UseAuthentication (qui est l'utilisateur ?) AVANT UseAuthorization (a-t-il le droit ?)
+app.UseAuthentication();
 app.UseAuthorization();
 app.MapStaticAssets();
 
@@ -78,5 +103,6 @@ app.MapControllerRoute(
     .WithStaticAssets();
 
 app.MapControllers();
+app.MapRazorPages();   // pages Identity (/Identity/Account/...)
 
 app.Run();
