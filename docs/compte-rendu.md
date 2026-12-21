@@ -244,6 +244,47 @@ WHERE `m`.`Id` IN (?, ?, ?)
 
 Remarque : comme il n'existe pas de clé étrangère entre les deux bases, une location peut pointer vers un film supprimé du catalogue. Le service le gère en affichant « (film supprimé) » au lieu de planter.
 
+## Q5 – MovieService en singleton : captive dependency
+
+**Rappel des durées de vie :** *transient* = une instance à chaque résolution ; *scoped* = une instance **par requête HTTP** ; *singleton* = une instance **pour toute la vie de l'application**. Le `DbContext` est enregistré *scoped* car il n'est **pas thread-safe** et conserve en mémoire les entités chargées (change tracker) : il faut un contexte neuf par requête, libéré à la fin.
+
+**Expérience 1 :** `AddSingleton<IMovieService, MovieService>()` à la place de `AddScoped`. En environnement *Development*, l'application refuse de démarrer :
+
+```
+Unhandled exception. System.AggregateException: Some services are not able to be constructed
+(Error while validating the service descriptor 'ServiceType: aspcoreFirstApp.Services.IMovieService
+Lifetime: Singleton ImplementationType: aspcoreFirstApp.Services.MovieService':
+Cannot consume scoped service 'aspcoreFirstApp.Repositories.IMovieRepository'
+from singleton 'aspcoreFirstApp.Services.IMovieService'.)
+ ---> System.InvalidOperationException: Cannot consume scoped service
+      'aspcoreFirstApp.Repositories.IMovieRepository' from singleton 'aspcoreFirstApp.Services.IMovieService'.
+   at Microsoft.Extensions.DependencyInjection.ServiceLookup.CallSiteValidator.VisitCallSite(...)
+   at Microsoft.Extensions.DependencyInjection.ServiceProvider.ValidateService(ServiceDescriptor descriptor)
+   at Microsoft.AspNetCore.Builder.WebApplicationBuilder.Build()
+   at Program.<Main>$(String[] args) in ...\Program.cs:line 61
+```
+
+**Explication – captive dependency :**
+
+```
+MovieService            (singleton : vit aussi longtemps que l'application)
+ └── IMovieRepository   (scoped)
+      └── ApplicationDbContext (scoped)
+```
+
+Un singleton est construit **une seule fois** : son constructeur reçoit un repository, qui reçoit un `DbContext`. Ces objets à durée de vie courte sont alors **capturés** par l'objet à durée de vie longue et ne sont plus jamais renouvelés : c'est une **dépendance captive**. Règle : un service ne doit jamais dépendre d'un service de durée de vie plus courte que la sienne.
+
+En *Development*, `WebApplication.CreateBuilder` active `ValidateScopes` et `ValidateOnBuild` : le conteneur parcourt tous les enregistrements au `Build()` (ligne 61, `builder.Build()`) et détecte le problème **avant** que l'application ne démarre. On remarque que l'erreur est levée au démarrage, alors que l'erreur de Q1 (générique ouvert) n'apparaissait qu'à la première requête : `ValidateOnBuild` ne peut pas valider les génériques ouverts.
+
+**Conséquences si la validation est désactivée (comportement par défaut en Production) :**
+- un **seul `DbContext` partagé** par tous les utilisateurs : deux requêtes simultanées l'utilisent en même temps → `InvalidOperationException: A second operation was started on this context instance before a previous operation completed` ;
+- **données périmées** : le change tracker garde les entités des requêtes précédentes ;
+- **fuite mémoire** : le contexte n'est jamais libéré et accumule des entités.
+
+<!-- Q5-EXP2 -->
+
+**Solution :** garder `MovieService` en *scoped* (même durée de vie que ses dépendances). Si un singleton a réellement besoin d'un `DbContext` (ex. service d'arrière-plan), il doit injecter `IServiceScopeFactory` et créer un scope à chaque utilisation, ou utiliser `IDbContextFactory<T>`.
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
