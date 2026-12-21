@@ -46,6 +46,9 @@ builder.Services.AddScoped<IGenericRepository<MembershipType>, GenericRepository
 builder.Services.AddScoped<IMovieRepository, MovieRepository>();
 builder.Services.AddScoped<IReviewRepository, ReviewRepository>();   // MongoDB
 
+// TP4 I.4 - Services
+builder.Services.AddScoped<IMovieService, MovieService>();
+
 builder.Services.AddScoped<ReviewService>();
 builder.Services.AddScoped<IRentalService, RentalService>();
 
