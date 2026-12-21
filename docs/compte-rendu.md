@@ -546,7 +546,17 @@ _rentals.Query().Where(r => r.Id == rentalId && r.CustomerId == customerId)
 
 avec un `customerId` issu de l'utilisateur connecté (cookie), jamais d'un paramètre. Si rien n'est trouvé, le contrôleur renvoie **404** et non 403 : une 403 confirmerait que la location n'existe pas pour nous mais existe bien, et permettrait d'énumérer les identifiants.
 
-<!-- Q11-CAPTURES -->
+**Test.** Location n° 8 = film « test1 », appartenant au client n° 7. On se connecte avec un **autre** compte (test@mail.com) et on tape directement `/Rental/Details/8`.
+
+1. Version vulnérable (`GetRentalUnsafeAsync`) : la location d'un autre client s'affiche, numéro de client compris.
+
+![IDOR : lecture de la location d'un autre client](screenshots/q11-1-idor-vulnerable.png)
+
+2. Version corrigée (`GetRentalForCustomerAsync`) : même URL, même utilisateur → **HTTP 404**. Le propriétaire, lui, voit toujours sa location depuis *Mes locations*.
+
+![Correction : 404](screenshots/q11-2-corrige-404.png)
+
+La version vulnérable n'a servi qu'à la démonstration et n'a jamais été commitée : le dépôt contient uniquement la version avec contrôle de propriété.
 
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
