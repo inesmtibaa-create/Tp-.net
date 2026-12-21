@@ -1,6 +1,5 @@
 using aspcoreFirstApp.Models;
-using Microsoft.Extensions.Options;
-using MongoDB.Driver;
+using aspcoreFirstApp.Repositories;
 
 namespace aspcoreFirstApp.Services;
 
@@ -11,36 +10,21 @@ public class MongoDbSettings
     public string ReviewsCollection { get; set; } = "Reviews";
 }
 
-
+// TP4 : le service ne parle plus à MongoDB directement, il passe par IReviewRepository.
+// Le calcul de la moyenne (règle métier) reste ici.
 public class ReviewService
 {
-    private readonly IMongoCollection<Review> _reviews;
+    private readonly IReviewRepository _repository;
 
-    public ReviewService(IMongoClient client, IOptions<MongoDbSettings> options)
-    {
-        var settings = options.Value;
-       
-        var database = client.GetDatabase(settings.DatabaseName);
-        _reviews = database.GetCollection<Review>(settings.ReviewsCollection);
-    }
+    public ReviewService(IReviewRepository repository) => _repository = repository;
 
-    public Task<List<Review>> GetByMovieAsync(int movieId) =>
-        _reviews.Find(r => r.MovieId == movieId)
-                .SortByDescending(r => r.CreatedAt)
-                .ToListAsync();
+    public Task<List<Review>> GetByMovieAsync(int movieId) => _repository.GetByMovieAsync(movieId);
 
-    public Task CreateAsync(Review review) => _reviews.InsertOneAsync(review);
+    public Task CreateAsync(Review review) => _repository.AddAsync(review);
 
     public async Task<double?> GetAverageRatingAsync(int movieId)
     {
-        var ratings = await _reviews
-            .Find(r => r.MovieId == movieId && r.Rating != null)
-            .Project(r => r.Rating)
-            .ToListAsync();
-
-        if (ratings.Count == 0)
-            return null;
-
-        return ratings.Where(r => r.HasValue).Average(r => r!.Value);
+        var ratings = await _repository.GetRatingsAsync(movieId);
+        return ratings.Count == 0 ? null : ratings.Average();
     }
 }

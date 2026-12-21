@@ -42,6 +42,10 @@ builder.Services.AddScoped<IGenericRepository<Customer>, GenericRepository<Renta
 builder.Services.AddScoped<IGenericRepository<Rental>, GenericRepository<RentalDbContext, Rental>>();
 builder.Services.AddScoped<IGenericRepository<MembershipType>, GenericRepository<RentalDbContext, MembershipType>>();
 
+// TP4 I.3 - Repositories spécifiques
+builder.Services.AddScoped<IMovieRepository, MovieRepository>();
+builder.Services.AddScoped<IReviewRepository, ReviewRepository>();   // MongoDB
+
 builder.Services.AddScoped<ReviewService>();
 builder.Services.AddScoped<RentalService>();
 
