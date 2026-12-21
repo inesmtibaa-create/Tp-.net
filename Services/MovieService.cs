@@ -10,8 +10,13 @@ namespace aspcoreFirstApp.Services;
 public class MovieService : IMovieService
 {
     private readonly IMovieRepository _movies;
+    private readonly IGenericRepository<Genre> _genres;
 
-    public MovieService(IMovieRepository movies) => _movies = movies;
+    public MovieService(IMovieRepository movies, IGenericRepository<Genre> genres)
+    {
+        _movies = movies;
+        _genres = genres;
+    }
 
     // 1. Films du genre choisi, avec leur genre, triés par nom pour l'affichage
     public Task<List<Movie>> GetMoviesByGenreAsync(Guid genreId) =>
@@ -86,4 +91,85 @@ public class MovieService : IMovieService
             .Take(pageSize)
             .ToList();
     }
+
+    // ===================== I.5 - Requêtes LINQ avancées =====================
+
+    // 5. Select : le SQL ne lit que les colonnes utiles. Pas besoin d'Include :
+    //    m.Genre.Name dans un Select suffit pour qu'EF génère la jointure.
+    public Task<List<MovieListItemVm>> GetMovieListAsync() =>
+        _movies.Query()
+               .OrderBy(m => m.Name)
+               .Select(m => new MovieListItemVm
+               {
+                   Name = m.Name,
+                   GenreName = m.Genre!.Name,
+                   IsAvailable = m.IsAvailable
+               })
+               .ToListAsync();
+
+    // 6. On part des GENRES (et non des films) : un genre sans film apparaît avec 0.
+    //    g.Movies.Count() est traduit en sous-requête COUNT(*) par genre.
+    public Task<List<GenreCountVm>> GetMovieCountByGenreAsync() =>
+        _genres.Query()
+               .Select(g => new GenreCountVm
+               {
+                   GenreName = g.Name,
+                   MovieCount = g.Movies.Count()
+               })
+               .OrderByDescending(x => x.MovieCount)
+               .ThenBy(x => x.GenreName)
+               .ToListAsync();
+
+    // 6 bis. GroupBy sur les FILMS : traduit en GROUP BY, mais un genre sans film
+    //        n'a aucune ligne à regrouper -> il n'apparaît pas. (Démonstration pour le compte rendu)
+    public Task<List<GenreCountVm>> GetMovieCountByGenreGroupByAsync() =>
+        _movies.Query()
+               .GroupBy(m => m.Genre!.Name)
+               .Select(g => new GenreCountVm
+               {
+                   GenreName = g.Key,
+                   MovieCount = g.Count()
+               })
+               .OrderByDescending(x => x.MovieCount)
+               .ThenBy(x => x.GenreName)
+               .ToListAsync();
+
+    // 7. Where chaîné sur un IQueryable : chaque filtre renseigné ajoute un AND au SQL.
+    //    Rien n'est exécuté avant ToListAsync() -> UN seul SQL avec les seuls filtres actifs.
+    public Task<List<MovieListItemVm>> SearchAsync(string? keyword, Guid? genreId, bool onlyAvailable)
+    {
+        IQueryable<Movie> query = _movies.Query();
+
+        if (!string.IsNullOrWhiteSpace(keyword))
+        {
+            var kw = keyword.Trim().ToLower();
+            // Insensible à la casse explicitement (LOWER(...) LIKE), sans dépendre de la collation MySQL
+            query = query.Where(m => m.Name.ToLower().Contains(kw));
+        }
+
+        if (genreId.HasValue)
+            query = query.Where(m => m.GenreId == genreId.Value);
+
+        if (onlyAvailable)
+            query = query.Where(m => m.IsAvailable);
+
+        return query
+            .OrderBy(m => m.Name)
+            .Select(m => new MovieListItemVm
+            {
+                Name = m.Name,
+                GenreName = m.Genre!.Name,
+                IsAvailable = m.IsAvailable
+            })
+            .ToListAsync();
+    }
+
+    // 8. Any -> EXISTS : s'arrête au premier film trouvé (mieux que Count() == 0)
+    public async Task<bool> CanDeleteGenreAsync(Guid genreId) =>
+        !await _movies.Query().AnyAsync(m => m.GenreId == genreId);
+
+    // 8 bis. Même règle avec All : "tous les films sont d'un autre genre".
+    //        All sur un ensemble vide renvoie true (aucun film -> tout genre est supprimable).
+    public Task<bool> CanDeleteGenreWithAllAsync(Guid genreId) =>
+        _movies.Query().AllAsync(m => m.GenreId != genreId);
 }

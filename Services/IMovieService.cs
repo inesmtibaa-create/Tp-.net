@@ -22,4 +22,21 @@ public interface IMovieService
 
     // Version VOLONTAIREMENT mauvaise de la requête 4 : ToList() trop tôt
     Task<List<Movie>> GetAvailableByGenrePagedEarlyToListAsync(Guid genreId, int page, int pageSize);
+
+    // ===== I.5 - Requêtes LINQ avancées =====
+
+    // 5. Projection (Select) vers un ViewModel
+    Task<List<MovieListItemVm>> GetMovieListAsync();
+
+    // 6. Nombre de films par genre, y compris les genres sans film
+    Task<List<GenreCountVm>> GetMovieCountByGenreAsync();
+    // 6 bis. Version GroupBy sur les films : les genres vides disparaissent (démonstration)
+    Task<List<GenreCountVm>> GetMovieCountByGenreGroupByAsync();
+
+    // 7. Recherche avec filtres optionnels composés dynamiquement
+    Task<List<MovieListItemVm>> SearchAsync(string? keyword, Guid? genreId, bool onlyAvailable);
+
+    // 8. Vrai seulement si le genre ne contient aucun film (Any) ; 8 bis : même règle avec All
+    Task<bool> CanDeleteGenreAsync(Guid genreId);
+    Task<bool> CanDeleteGenreWithAllAsync(Guid genreId);
 }
