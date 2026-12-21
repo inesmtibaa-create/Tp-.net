@@ -137,6 +137,54 @@ INNER JOIN `Genres` AS `g` ON `m`.`GenreId` = `g`.`Id`
 
 Tant qu'on enchaîne `Where`, `OrderBy`, `Skip`, `Take` sur un `IQueryable`, EF Core ne fait que **construire** la requête (exécution **différée**) ; tout est traduit en un seul SQL au moment de `ToListAsync()`. Un `ToList()` placé trop tôt déclenche l'exécution **immédiate** : le SQL est figé à ce stade (simple `SELECT` de toute la table), et les opérateurs suivants deviennent du LINQ to Objects exécuté sur le serveur web. Le résultat est le même, mais avec un million de films, la version naïve chargerait un million de lignes en mémoire pour en afficher deux. Règle : n'appeler `ToList`/`ToListAsync` qu'**à la fin** de la requête.
 
+## I.5 – Requêtes LINQ avancées (couche Service)
+
+Règle respectée : toute requête portant une règle métier est écrite dans un **service** (`MovieService` pour CinemaDb, `RentalService` quand les locations sont impliquées). Les repositories n'exposent que `Query()`.
+
+**5. `GetMovieListAsync()` – `Select` (projection).** Renvoie des `MovieListItemVm` (Name, GenreName, IsAvailable) au lieu de l'entité `Movie` : le SQL ne lit que les colonnes utiles et la vue ne manipule jamais l'entité. Pas besoin d'`Include` : `m.Genre.Name` dans le `Select` suffit à générer la jointure.
+
+![Q5](screenshots/i5-q5-projection.png)
+
+**6. `GetMovieCountByGenreAsync()` – `Count`, `OrderByDescending`, `GroupBy`.** Pour inclure les genres sans film, on part des **genres** (`g.Movies.Count()`, sous-requête par genre). La version `GroupBy` sur les **films** (6 bis) perd « comedie » et « science fiction » : un genre sans film n'a aucune ligne à regrouper.
+
+![Q6](screenshots/i5-q6-groupby.png)
+
+<!-- I5-Q6-SQL -->
+
+**7. `SearchAsync(keyword, genreId, onlyAvailable)` – `Where` chaîné sur `IQueryable`.** Chaque filtre renseigné ajoute un `AND` ; rien n'est exécuté avant `ToListAsync()`, d'où un seul SQL contenant uniquement les filtres actifs. `ToLower()` rend la recherche insensible à la casse indépendamment de la collation MySQL (« THE » trouve « the notebook »).
+
+![Q7 casse](screenshots/i5-q7-casse.png)
+
+Trois filtres combinés (mot-clé « o » + romantique + disponibles) : titanic, loué, est exclu.
+
+![Q7 filtres](screenshots/i5-q7-filtres-combines.png)
+
+<!-- I5-Q7-SQL -->
+
+**8. `CanDeleteGenreAsync(genreId)` – `Any` / `All`.** `!Any(m => m.GenreId == id)` (traduit en `EXISTS`, s'arrête au premier film trouvé, contrairement à `Count() == 0`) et `All(m => m.GenreId != id)` sont équivalents. `All` sur un ensemble vide renvoie `true`. Q2-Genre contient un film : non supprimable.
+
+![Q8](screenshots/i5-q8-any-all.png)
+
+**9. `GetLastRentalsAsync(customerId, n)` – `OrderByDescending`, `Take`.** `ORDER BY RentedAt DESC LIMIT n` côté CinemaRentalDb, puis les titres en une requête (`IN`), sans N+1.
+
+![Q9](screenshots/i5-q9-dernieres-locations.png)
+
+**10. `GetMostRentedMoviesAsync(top)` – `GroupBy`, agrégation, `Take`.** Le classement (`GROUP BY MovieId`, `COUNT(*)`, `ORDER BY ... DESC LIMIT top`) est calculé par MySQL dans CinemaRentalDb ; les titres viennent ensuite de CinemaDb en une seule requête.
+
+![Q10](screenshots/i5-q10-plus-loues.png)
+
+<!-- I5-Q10-SQL -->
+
+**11. `GetNeverRentedMoviesAsync()` – `Contains` / `Except`, deux contextes.** Requête 1 : identifiants distincts des films loués (CinemaRentalDb). Requête 2 : `!rentedIds.Contains(m.Id)` traduit en `NOT IN (...)` et filtré par MySQL. La version `Except` donne le même résultat mais charge **tous** les identifiants des deux bases pour faire la différence en mémoire : `Except` entre deux contextes ne peut pas être traduit en SQL.
+
+![Q11](screenshots/i5-q11-jamais-loues.png)
+
+<!-- I5-Q11-SQL -->
+
+**12. `GetAverageRentalsPerCustomerAsync()` – `Average`, `Count`.** « Par client » inclut les clients sans location : on part des **clients** (`c.Rentals.Count()`), soit 4 locations / 3 clients = **1,33**. En partant des locations (`GroupBy(CustomerId)`), le client sans location est ignoré : 4 / 2 = **2**. Le cast en `double?` évite l'exception d'`Average` sur une séquence vide.
+
+![Q12](screenshots/i5-q12-moyenne.png)
+
 ## Q4 – Historique des locations sur deux contextes
 
 `Rental` est dans CinemaRentalDb (`RentalDbContext`) et `Movie` dans CinemaDb (`ApplicationDbContext`). Une requête LINQ to Entities est traduite en **un seul SQL**, exécuté sur **une seule connexion** vers **une seule base**. Un `join` entre les deux contextes demanderait un SQL lisant deux bases via deux connexions différentes : EF Core refuse et lève une exception.
