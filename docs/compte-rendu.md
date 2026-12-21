@@ -475,6 +475,61 @@ Le middleware d'autorisation appelle `ChallengeAsync` dans le premier cas et `Fo
 
 <!-- Q9-CAPTURES -->
 
+## II.5 – Louer un film et « Mes locations »
+
+`RentalController` (`[Authorize]`, aucun DbContext) : il récupère l'utilisateur via `UserManager.GetUserId(User)`, garantit son `Customer` (`EnsureCustomerAsync`, création paresseuse de Q8) et délègue à `IRentalService`.
+
+- `POST /Rental/Louer/{movieId}` (`[ValidateAntiForgeryToken]`) : en cas de succès, redirection vers *Mes locations* ; en cas d'échec, retour sur la fiche du film avec le message métier (« Vous louez déjà ce film. », « Ce film est déjà loué par un autre client. »).
+- `GET /Rental/MesLocations` : l'identifiant du client vient du cookie, **jamais** de l'URL, donc on ne voit que ses propres locations.
+- Fiche film : bouton « Louer ce film » si connecté et disponible, lien « Connectez-vous pour louer » sinon ; lien « Mes locations » dans le menu dès qu'on est connecté.
+
+<!-- II5-CAPTURES -->
+
+## Q10 – Deux clients louent le même film en même temps
+
+**Le problème.** Sans protection, les deux requêtes lisent `IsAvailable = true`, passent toutes les deux la vérification, puis écrivent chacune une location : le film est loué deux fois (condition de course *check-then-act*).
+
+**La solution retenue.** `Movie.IsAvailable` porte `[ConcurrencyCheck]`. Le service **réserve d'abord le film** dans CinemaDb, puis crée la location dans CinemaRentalDb :
+
+```sql
+UPDATE `Movies` SET `IsAvailable` = 0
+WHERE `Id` = @p0 AND `IsAvailable` = 1;   -- la valeur lue sert de jeton
+```
+
+La première requête met la ligne à jour (1 ligne affectée). La seconde trouve `IsAvailable = 0`, donc **0 ligne affectée** : EF Core lève `DbUpdateConcurrencyException`, que le service traduit en « Ce film vient d'être loué par un autre client ». Aucune location n'est écrite pour le perdant.
+
+**Pourquoi réserver d'abord ?** Les deux bases n'ont pas de transaction commune. Si l'on écrivait d'abord la location, le perdant aurait déjà une ligne dans `Rentals` qu'il faudrait supprimer (compensation), avec un risque de rester incohérent si la suppression échoue. En réservant d'abord, c'est la base qui tranche de façon atomique ; si l'écriture de la location échoue ensuite, on remet simplement `IsAvailable = true`.
+
+**Test.** On élargit la fenêtre entre la lecture et l'écriture :
+
+```
+dotnet user-secrets set "Tp4:DelaiLocationMs" "5000"
+```
+
+Deux navigateurs (ou une fenêtre normale + une privée) connectés avec deux comptes clients différents, même film disponible, clic sur « Louer » dans les deux en moins de 5 s. Attendu : le premier arrive sur *Mes locations*, le second revient sur la fiche avec le message de concurrence ; une seule ligne dans `Rentals`. Ensuite : `dotnet user-secrets remove "Tp4:DelaiLocationMs"`.
+
+<!-- Q10-CAPTURES -->
+
+## Q11 – Changer l'identifiant dans l'URL : `/Rental/Details/{id}`
+
+**La faille (IDOR, *Insecure Direct Object Reference*, catégorie OWASP « Broken Access Control »).** La version naïve charge la location par son seul identifiant :
+
+```csharp
+var rental = await _rentalService.GetRentalUnsafeAsync(id);   // WHERE Id = @id
+```
+
+Être connecté suffit alors : un client qui remplace `/Rental/Details/12` par `/Rental/Details/11` lit la location d'un autre client. `[Authorize]` vérifie *qui* on est, pas *à qui* appartient la ressource.
+
+**La correction.** Le contrôle de propriété est fait dans la requête du service :
+
+```csharp
+_rentals.Query().Where(r => r.Id == rentalId && r.CustomerId == customerId)
+```
+
+avec un `customerId` issu de l'utilisateur connecté (cookie), jamais d'un paramètre. Si rien n'est trouvé, le contrôleur renvoie **404** et non 403 : une 403 confirmerait que la location n'existe pas pour nous mais existe bien, et permettrait d'énumérer les identifiants.
+
+<!-- Q11-CAPTURES -->
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
