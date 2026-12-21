@@ -33,6 +33,24 @@ Un seul `_genres.SaveChangesAsync()` enregistre le genre **et** le film ajouté 
 
 **Limite :** ce Unit of Work ne couvre qu'une seule base. Une opération qui écrit dans CinemaDb et CinemaRentalDb (louer un film) nécessite deux `SaveChanges` distincts, sans transaction commune (voir Q4, Q8, Q10).
 
+## Q3 – Repositories spécifiques et IReviewRepository
+
+`IMovieRepository : IGenericRepository<Movie>` hérite du CRUD générique et ajoute `GetByGenreAsync(Guid)` et `GetAvailableAsync()`. `MovieRepository` hérite de `GenericRepository<ApplicationDbContext, Movie>` : aucun code CRUD n'est réécrit. `Include(m => m.Genre)` charge le genre dans la même requête SQL (*eager loading*, JOIN).
+
+![GetAvailableAsync](screenshots/q3-1-movierepository-available.png)
+
+**Pourquoi `IReviewRepository` n'hérite pas de `IGenericRepository<T>` :** ce contrat est conçu pour EF Core et plusieurs de ses méthodes n'ont pas de sens avec MongoDB :
+
+| Méthode | EF Core | MongoDB |
+|---|---|---|
+| `SaveChangesAsync()` | écrit les modifications en attente | pas de change tracker : chaque écriture est immédiate (`InsertOne`) |
+| `Update(T)` / `Remove(T)` synchrones | marquent l'entité en mémoire | pas de suivi : il faut un appel asynchrone avec filtre (`ReplaceOneAsync`, `DeleteOneAsync`) |
+| `Query()` → `IQueryable<T>` | traduit en SQL | support LINQ partiel, pas d'`Include` ni de jointure |
+| `GetByIdAsync(object)` | clé `int` / `Guid` | clé `ObjectId` |
+
+Hériter obligerait `ReviewRepository` à implémenter ces méthodes avec `NotImplementedException`, ce qui viole le **principe de substitution de Liskov** (une classe doit respecter le contrat qu'elle annonce) et le **principe de ségrégation des interfaces** (ne pas imposer des méthodes inutiles). `IReviewRepository` expose donc uniquement ce que MongoDB fait réellement (`GetByMovieAsync`, `GetRatingsAsync`, `AddAsync`). Le calcul de la moyenne (règle métier) reste dans `ReviewService`.
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
+- **Q3 – `IActionResult` introuvable dans `MovieRepository.cs` :** l'action de test avait été collée dans le repository au lieu du contrôleur. Un repository ne renvoie jamais de réponse HTTP ; l'action a été déplacée dans `RepoTestController`.
