@@ -558,6 +558,23 @@ avec un `customerId` issu de l'utilisateur connecté (cookie), jamais d'un param
 
 La version vulnérable n'a servi qu'à la démonstration et n'a jamais été commitée : le dépôt contient uniquement la version avec contrôle de propriété.
 
+## Partie III – Scénario de bout en bout
+
+Application lancée telle qu'elle est livrée (aucun code de test actif, `Tp4:DelaiLocationMs` et `Tp4:SimulerEchecCreationClient` désactivés).
+
+| # | Profil | Action | Résultat attendu | Obtenu |
+|---|---|---|---|---|
+| III-1 | anonyme | ouvrir `/Movie`, puis la fiche d'un film | liste visible ; pas de Nouveau / Modifier / Supprimer ; pas de lien « Mes locations » ; « Connectez-vous pour louer ce film » | |
+| III-2 | anonyme | cliquer « Connectez-vous pour louer », ou taper `/Rental/MesLocations` | redirection vers la page de connexion avec `ReturnUrl` | |
+| III-3 | nouveau visiteur | s'inscrire avec une ville | compte créé, rôle Customer, `Customer` créé et `CustomerId` renseigné (voir Q8) | ✅ voir II.2 |
+| III-4 | client | louer un film disponible | redirection vers « Mes locations », la location y figure | ✅ voir II.5 |
+| III-5 | autre client | ouvrir / louer le même film | « Indisponible » ; en cas de clic simultané, message de concurrence | ✅ voir II.5 et Q10 |
+| III-6 | client | taper `/Genre/Create` et `/UserManagement` | page « Access denied » (302 vers AccessDenied, voir Q9) | |
+| III-7 | admin | créer le genre « Drame » | genre créé, visible dans la liste | |
+| III-8 | admin | menu « Utilisateurs » | e-mails, villes, rôles et n° client de tous les comptes | |
+
+<!-- III-CAPTURES -->
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
