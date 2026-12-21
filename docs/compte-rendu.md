@@ -483,7 +483,19 @@ Le middleware d'autorisation appelle `ChallengeAsync` dans le premier cas et `Fo
 - `GET /Rental/MesLocations` : l'identifiant du client vient du cookie, **jamais** de l'URL, donc on ne voit que ses propres locations.
 - Fiche film : bouton « Louer ce film » si connecté et disponible, lien « Connectez-vous pour louer » sinon ; lien « Mes locations » dans le menu dès qu'on est connecté.
 
-<!-- II5-CAPTURES -->
+**Tests réalisés (scénarios III-4 et III-5) :**
+
+1. Un client connecté loue « 500 days of summer » : redirection vers *Mes locations* avec le message de succès ; seule sa location apparaît.
+
+![Première location](screenshots/ii5-1-premiere-location.png)
+
+2. Il loue ensuite « how to lose a guy in 10 days » : la liste contient ses deux locations, triées de la plus récente à la plus ancienne.
+
+![Deuxième location](screenshots/ii5-3-deuxieme-location.png)
+
+3. Un autre client (test2) ouvre ce même film : il est marqué « Non (loué) », le bouton *Louer* est remplacé par le badge « Indisponible », et la liste des loueurs n'est pas visible (réservée à l'admin).
+
+![Film indisponible pour un autre client](screenshots/ii5-2-film-indisponible.png)
 
 ## Q10 – Deux clients louent le même film en même temps
 
