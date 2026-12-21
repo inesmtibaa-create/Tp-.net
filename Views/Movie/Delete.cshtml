@@ -1,9 +1,21 @@
 @model aspcoreFirstApp.Models.Movie
 @{
     ViewData["Title"] = "Supprimer le film";
+    var canDelete = ViewBag.CanDelete as bool? ?? true;   // renseigné par MovieService.CanDeleteMovieAsync
 }
 
 <h1>Supprimer le film</h1>
+
+@if (TempData["DeleteError"] is string deleteError)
+{
+    <div class="alert alert-danger">@deleteError</div>
+}
+else if (!canDelete)
+{
+    <div class="alert alert-warning">
+        Ce film a déjà été loué : il ne peut pas être supprimé (l'historique des locations deviendrait incohérent).
+    </div>
+}
 
 <h3>Voulez-vous vraiment supprimer ce film ?</h3>
 <div>
@@ -19,7 +31,8 @@
 
     <form asp-action="Delete">
         <input type="hidden" asp-for="Id" />
-        <input type="submit" value="Supprimer" class="btn btn-danger" /> |
+        @* Bouton désactivé si le film a été loué ; le service refuse de toute façon *@
+        <input type="submit" value="Supprimer" class="btn btn-danger" disabled="@(!canDelete)" /> |
         <a asp-action="Index">Retour à la liste</a>
     </form>
 </div>

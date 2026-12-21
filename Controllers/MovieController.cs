@@ -13,16 +13,18 @@ namespace aspcoreFirstApp.Controllers
         private readonly RentalDbContext _rentalDb;     
         private readonly ReviewService _reviews;         
         private readonly IRentalService _rentalService;
+        private readonly IMovieService _movieService;
         private readonly IWebHostEnvironment _environment;
 
         public MovieController(ApplicationDbContext db, RentalDbContext rentalDb,
             ReviewService reviews, IRentalService rentalService,
-            IWebHostEnvironment environment)
+            IMovieService movieService, IWebHostEnvironment environment)
         {
             _db = db;
             _rentalDb = rentalDb;
             _reviews = reviews;
             _rentalService = rentalService;
+            _movieService = movieService;
             _environment = environment;
         }
 
@@ -211,6 +213,8 @@ namespace aspcoreFirstApp.Controllers
                                         .Include(m => m.Genre)
                                         .FirstOrDefaultAsync(m => m.Id == id);
             if (movie == null) return NotFound();
+            // Prévenir l'utilisateur dès la page de confirmation
+            ViewBag.CanDelete = await _movieService.CanDeleteMovieAsync(id);
             return View(movie);
         }
 
@@ -219,11 +223,13 @@ namespace aspcoreFirstApp.Controllers
         [ValidateAntiForgeryToken]
         public async Task<IActionResult> DeleteConfirmed(int id)
         {
-            var movie = await _db.Movies.FindAsync(id);
-            if (movie != null)
+            // La règle "pas de suppression d'un film loué" est appliquée par le service
+            // (même si quelqu'un envoie le POST sans passer par la page de confirmation).
+            var result = await _movieService.DeleteMovieAsync(id);
+            if (!result.Success)
             {
-                _db.Movies.Remove(movie);       // état Deleted -> DELETE
-                await _db.SaveChangesAsync();
+                TempData["DeleteError"] = result.Error;
+                return RedirectToAction(nameof(Delete), new { id });
             }
             return RedirectToAction(nameof(Index));
         }

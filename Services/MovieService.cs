@@ -11,11 +11,14 @@ public class MovieService : IMovieService
 {
     private readonly IMovieRepository _movies;
     private readonly IGenericRepository<Genre> _genres;
+    private readonly IGenericRepository<Rental> _rentals;   // CinemaRentalDb (règle de suppression)
 
-    public MovieService(IMovieRepository movies, IGenericRepository<Genre> genres)
+    public MovieService(IMovieRepository movies, IGenericRepository<Genre> genres,
+        IGenericRepository<Rental> rentals)
     {
         _movies = movies;
         _genres = genres;
+        _rentals = rentals;
     }
 
     // 1. Films du genre choisi, avec leur genre, triés par nom pour l'affichage
@@ -172,4 +175,28 @@ public class MovieService : IMovieService
     //        All sur un ensemble vide renvoie true (aucun film -> tout genre est supprimable).
     public Task<bool> CanDeleteGenreWithAllAsync(Guid genreId) =>
         _movies.Query().AllAsync(m => m.GenreId != genreId);
+
+    // ===================== Intégrité entre les deux bases =====================
+
+    // Remplace la clé étrangère impossible entre deux bases : un film ayant au moins une
+    // location (même ancienne) ne peut pas être supprimé. Sinon son Id pourrait être
+    // réattribué à un nouveau film (AUTO_INCREMENT) et l'historique deviendrait faux.
+    public async Task<bool> CanDeleteMovieAsync(int movieId) =>
+        !await _rentals.Query().AnyAsync(r => r.MovieId == movieId);   // EXISTS dans CinemaRentalDb
+
+    public async Task<OperationResult> DeleteMovieAsync(int movieId)
+    {
+        var movie = await _movies.GetByIdAsync(movieId);
+        if (movie is null)
+            return OperationResult.Fail("Film introuvable.");
+
+        if (!await CanDeleteMovieAsync(movieId))
+            return OperationResult.Fail(
+                $"Impossible de supprimer « {movie.Name} » : ce film a déjà été loué. " +
+                "Le supprimer rendrait l'historique des locations incohérent.");
+
+        _movies.Remove(movie);
+        await _movies.SaveChangesAsync();
+        return OperationResult.Ok();
+    }
 }

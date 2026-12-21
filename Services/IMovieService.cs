@@ -39,4 +39,10 @@ public interface IMovieService
     // 8. Vrai seulement si le genre ne contient aucun film (Any) ; 8 bis : même règle avec All
     Task<bool> CanDeleteGenreAsync(Guid genreId);
     Task<bool> CanDeleteGenreWithAllAsync(Guid genreId);
+
+    // ===== Intégrité entre les deux bases =====
+    // Pas de clé étrangère Rental.MovieId -> Movie.Id possible entre CinemaRentalDb et CinemaDb :
+    // c'est le service qui refuse de supprimer un film déjà loué.
+    Task<bool> CanDeleteMovieAsync(int movieId);
+    Task<OperationResult> DeleteMovieAsync(int movieId);
 }
