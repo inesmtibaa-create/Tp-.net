@@ -68,7 +68,17 @@ Test : la page Détails affiche les avis MongoDB et la moyenne (2,0 / 5) via `Re
 
 **Risque évité : le N+1.** La version naïve charge le film dans une boucle (`foreach` location → une requête `Movies`) : 1 requête pour les locations + N requêtes pour les films, soit 101 allers-retours pour 100 locations. Notre version fait **toujours 2 requêtes**, quel que soit le nombre de locations.
 
-<!-- Q4-N+1 et Q4-History : captures à ajouter -->
+Version N+1 (à ne pas faire) : une requête `Movies` par location.
+
+![N+1 JSON](screenshots/q4-2-nplusone-json.png)
+
+<!-- capture terminal N+1 à ajouter : 1 SELECT Rentals + 3 SELECT Movies -->
+
+Version retenue (`GetRentalHistoryAsync`) : titre du film et date de location.
+
+![Historique JSON](screenshots/q4-3-history-json.png)
+
+<!-- capture terminal History à ajouter : 2 SELECT, le second avec IN (...) -->
 
 Remarque : comme il n'existe pas de clé étrangère entre les deux bases, une location peut pointer vers un film supprimé du catalogue. Le service le gère en affichant « (film supprimé) » au lieu de planter.
 
