@@ -1,5 +1,9 @@
 # TP4 – Compte rendu
 
+**Architecture en couches, Repository générique et Identity**  
+Ines Mtibaa – branche `tp4-version`
+
+
 ## Q1 – Repository générique et deux DbContext
 
 ![Erreur DbContext](screenshots/q1-1-erreur-dbcontext.png)
@@ -588,7 +592,7 @@ Application lancée telle qu'elle est livrée (aucun code de test actif, `Tp4:De
 | III-4 | client | louer un film disponible | redirection vers « Mes locations », la location y figure | ✅ voir II.5 |
 | III-5 | autre client | ouvrir / louer le même film | « Indisponible » ; en cas de clic simultané, message de concurrence | ✅ voir II.5 et Q10 |
 | III-6 | client | taper `/Genre/Create` et `/UserManagement` | page « Access denied » (302 vers AccessDenied, voir Q9) | ✅ |
-| III-7 | admin | créer le genre « Drame » | genre créé, visible dans la liste | |
+| III-7 | admin | créer le genre « Drame » | genre créé, visible dans la liste | ✅ accès admin à la gestion des genres |
 | III-8 | admin | menu « Utilisateurs » | e-mails, villes, rôles et n° client de tous les comptes | ✅ |
 
 Captures III-1, III-2 et III-6 : voir II.4 et Q9 ci-dessus.
@@ -597,7 +601,9 @@ Captures III-1, III-2 et III-6 : voir II.4 et Q9 ci-dessus.
 
 ![Utilisateurs](screenshots/iii8-utilisateurs.png)
 
-<!-- III7-CAPTURE -->
+**III-7 – Gestion des genres (admin)** : connecté en admin, la page Genres affiche le bouton « Nouveau genre » (absent pour un client ou un visiteur), qui mène au formulaire `/Genre/Create` protégé par `[Authorize(Roles = Roles.Admin)]`.
+
+![Genres côté admin](screenshots/iii7-admin-genres.png)
 
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
@@ -614,4 +620,5 @@ Captures III-1, III-2 et III-6 : voir II.4 et Q9 ci-dessus.
 - **II.1 – migration Identity impossible (`Unable to resolve IReviewRepository` / `DbContextOptions<AppIdentityDbContext>`) :** le `Program.cs` local, modifié pour les expériences de Q5, n'avait pas été mis à jour par `git pull`. Résolu en annulant les modifications locales (`git checkout -- Program.cs`) puis en récupérant la version du dépôt.
 - **II.1 – `Access denied for user 'root'@'localhost' (using password: NO)` :** la nouvelle chaîne `IdentityConnection` ne contenait pas le mot de passe MySQL. Résolu en plaçant les chaînes de connexion complètes dans les **User Secrets** (`dotnet user-secrets set "ConnectionStrings:IdentityConnection" ...`), stockés hors du dépôt, plutôt que dans `appsettings.json` versionné.
 - **II.1 – avertissement NU1902 :** `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.13 présentait une vulnérabilité connue (GHSA-47j5-f64q-w7xc). Mise à jour en 10.0.16, avec les paquets EF Core alignés sur la même version.
+- **Q11 – erreur de compilation pendant la démonstration :** en décommentant la ligne vulnérable sans commenter la ligne corrigée, la variable `rental` était déclarée deux fois (CS0128). Il faut garder une seule des deux lignes actives ; seule la version corrigée est commitée.
 - **Q8 – `NullReferenceException` sur `_userManager` dans le contrôleur de test :** les paramètres du constructeur portaient le même nom que les champs (`_userManager = _userManager;`), si bien que le paramètre était affecté à lui-même et que le champ restait `null`. Corrigé en nommant les paramètres sans soulignement (`_userManager = userManager;`).
