@@ -115,7 +115,27 @@ ORDER BY `m0`.`Name`, `m0`.`Id`
 
 En page 2 avec `pageSize = 2`, `Take(2)` et `Skip(2)` valent tous deux 2 : EF Core n'envoie qu'**un seul paramètre** `@p`, utilisé pour `LIMIT` et pour `OFFSET`. Les valeurs sont paramétrées (pas concaténées dans le SQL), ce qui protège de l'injection SQL et permet à MySQL de réutiliser le plan d'exécution.
 
-<!-- I4-EARLY : trace EarlyToList à ajouter -->
+**Trace – version avec `ToList()` trop tôt (page 2)** :
+
+```sql
+-- Parameters=[]
+SELECT `m`.`Id`, `m`.`GenreId`, `m`.`ImagePath`, `m`.`IsAvailable`, `m`.`Name`, `g`.`Id`, `g`.`Name`
+FROM `Movies` AS `m`
+INNER JOIN `Genres` AS `g` ON `m`.`GenreId` = `g`.`Id`
+```
+
+**Comparaison – exécution différée vs immédiate :**
+
+| | Version correcte | `ToList()` trop tôt |
+|---|---|---|
+| `WHERE` (disponible + genre) | dans le SQL, exécuté par MySQL | absent : filtré en mémoire C# |
+| `ORDER BY` | dans le SQL | absent : trié en mémoire |
+| `LIMIT / OFFSET` | dans le SQL | absent : `Skip/Take` en mémoire |
+| Paramètres | `@genreId`, `@p` | aucun |
+| Lignes transférées | 2 (une page) | **toute la table** `Movies` |
+| Résultat affiché | « the notebook » | « the notebook » (identique) |
+
+Tant qu'on enchaîne `Where`, `OrderBy`, `Skip`, `Take` sur un `IQueryable`, EF Core ne fait que **construire** la requête (exécution **différée**) ; tout est traduit en un seul SQL au moment de `ToListAsync()`. Un `ToList()` placé trop tôt déclenche l'exécution **immédiate** : le SQL est figé à ce stade (simple `SELECT` de toute la table), et les opérateurs suivants deviennent du LINQ to Objects exécuté sur le serveur web. Le résultat est le même, mais avec un million de films, la version naïve chargerait un million de lignes en mémoire pour en afficher deux. Règle : n'appeler `ToList`/`ToListAsync` qu'**à la fin** de la requête.
 
 ## Q4 – Historique des locations sur deux contextes
 
