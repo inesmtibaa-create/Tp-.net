@@ -98,6 +98,11 @@ namespace aspcoreFirstApp.Areas.Identity.Pages.Account
             [Display(Name = "Confirm password")]
             [Compare("Password", ErrorMessage = "The password and confirmation password do not match.")]
             public string ConfirmPassword { get; set; }
+            // TP4 II.1.8 : ville saisie à l'inscription, stockée dans AspNetUsers.City
+            [Required(ErrorMessage = "La ville est obligatoire.")]
+            [StringLength(100, ErrorMessage = "La ville ne peut pas dépasser {1} caractères.")]
+            [Display(Name = "Ville")]
+            public string City { get; set; }
         }
 
 
@@ -114,6 +119,7 @@ namespace aspcoreFirstApp.Areas.Identity.Pages.Account
             if (ModelState.IsValid)
             {
                 var user = CreateUser();
+                user.City = Input.City.Trim();   // TP4 II.1.8 : avant CreateAsync pour être enregistré
 
                 await _userStore.SetUserNameAsync(user, Input.Email, CancellationToken.None);
                 await _emailStore.SetEmailAsync(user, Input.Email, CancellationToken.None);
