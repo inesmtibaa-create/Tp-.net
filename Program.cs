@@ -65,21 +65,8 @@ builder.Services.AddScoped<IGenericRepository<Customer>, GenericRepository<Renta
 builder.Services.AddScoped<IGenericRepository<Rental>, GenericRepository<RentalDbContext, Rental>>();
 builder.Services.AddScoped<IGenericRepository<MembershipType>, GenericRepository<RentalDbContext, MembershipType>>();
 
-// TP4 I.3 - Repositories spécifiques
-builder.Services.AddScoped<IMovieRepository, MovieRepository>();
-builder.Services.AddScoped<IReviewRepository, ReviewRepository>();   // MongoDB
-
-// TP4 I.4 - Services
-builder.Services.AddScoped<IMovieService, MovieService>();
-
-// TP4 Q5 - expérience "captive dependency" (à tester puis remettre en commentaire) :
-// 1) Remplacer AddScoped par AddSingleton -> erreur au démarrage en Development :
-// builder.Services.AddSingleton<IMovieService, MovieService>();
-// 2) Désactiver la validation pour observer le comportement "en production" :
-// builder.Host.UseDefaultServiceProvider(o => { o.ValidateScopes = false; o.ValidateOnBuild = false; });
-
 builder.Services.AddScoped<ReviewService>();
-builder.Services.AddScoped<IRentalService, RentalService>();
+builder.Services.AddScoped<RentalService>();
 
 var app = builder.Build();
 
