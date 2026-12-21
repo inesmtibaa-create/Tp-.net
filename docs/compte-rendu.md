@@ -91,7 +91,25 @@ Version retenue (`GetRentalHistoryAsync`) : titre du film et date de location.
 
 ![Historique JSON](screenshots/q4-3-history-json.png)
 
-<!-- capture terminal History à ajouter : 2 SELECT, le second avec IN (...) -->
+Trace EF Core : **exactement 2 requêtes**, quel que soit le nombre de locations. Le `Contains` est traduit en `IN (...)`.
+
+```sql
+-- 1) CinemaRentalDb
+SELECT `r`.`Id`, `r`.`CustomerId`, `r`.`MovieId`, `r`.`RentedAt`
+FROM `Rentals` AS `r`
+WHERE `r`.`CustomerId` = @customerId
+ORDER BY `r`.`RentedAt` DESC
+
+-- 2) CinemaDb : UNE seule requête pour tous les films
+SELECT `m`.`Id`, `m`.`GenreId`, `m`.`ImagePath`, `m`.`IsAvailable`, `m`.`Name`
+FROM `Movies` AS `m`
+WHERE `m`.`Id` IN (?, ?, ?)
+```
+
+| Version | Requêtes pour 3 locations | Pour N locations |
+|---|---|---|
+| N+1 (boucle) | 4 | N + 1 |
+| Deux requêtes (`Contains` → `IN`) | 2 | 2 |
 
 Remarque : comme il n'existe pas de clé étrangère entre les deux bases, une location peut pointer vers un film supprimé du catalogue. Le service le gère en affichant « (film supprimé) » au lieu de planter.
 
