@@ -72,7 +72,20 @@ Version N+1 (à ne pas faire) : une requête `Movies` par location.
 
 ![N+1 JSON](screenshots/q4-2-nplusone-json.png)
 
-<!-- capture terminal N+1 à ajouter : 1 SELECT Rentals + 3 SELECT Movies -->
+Trace EF Core (3 locations) : **1 requête `Rentals` + 3 requêtes `Movies`**, une par location.
+
+```sql
+-- 1) CinemaRentalDb
+SELECT `r`.`Id`, `r`.`CustomerId`, `r`.`MovieId`, `r`.`RentedAt`
+FROM `Rentals` AS `r`
+WHERE `r`.`CustomerId` = @customerId
+
+-- 2) CinemaDb, répétée pour CHAQUE location (x3)
+SELECT `m`.`Id`, `m`.`GenreId`, `m`.`ImagePath`, `m`.`IsAvailable`, `m`.`Name`
+FROM `Movies` AS `m`
+WHERE `m`.`Id` = @r_MovieId
+LIMIT 1
+```
 
 Version retenue (`GetRentalHistoryAsync`) : titre du film et date de location.
 
