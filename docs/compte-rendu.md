@@ -54,6 +54,51 @@ Test : la page Détails affiche les avis MongoDB et la moyenne (2,0 / 5) via `Re
 
 ![ReviewRepository MongoDB](screenshots/q3-2-reviewrepository-mongodb.png)
 
+## I.4 – MovieService et LINQ (syntaxe méthode)
+
+`MovieService` dépend uniquement de `IMovieRepository` ; toutes les requêtes sont écrites en syntaxe méthode (dot notation).
+
+**1. Films d'un genre choisi** – `Include(Genre)`, `Where(GenreId)`, `OrderBy(Name)` :
+
+![ByGenre](screenshots/i4-1-bygenre.png)
+
+**2. Tri par nom puis `ThenBy` genre** – `ThenBy` est un tri secondaire : il ne départage que les films de même nom (deux `OrderBy` successifs, le second remplacerait le premier). Le tri MySQL est insensible à la casse (collation), d'où « Q2-Film » entre « how… » et « the… ».
+
+![Sorted](screenshots/i4-2-sorted-thenby.png)
+
+**3. Films par `GenreId`** – délégué à `IMovieRepository.GetByGenreAsync` (Q3). Sans `OrderBy`, l'ordre renvoyé par la base n'est pas garanti (ici l'ordre d'insertion), contrairement à la requête 1.
+
+![ByGenreId](screenshots/i4-3-bygenreid.png)
+
+**4. Films disponibles d'un genre, triés et paginés** – `Where(IsAvailable && GenreId)` → `OrderBy(Name).ThenBy(Id)` → `Skip((page-1)*pageSize)` → `Take(pageSize)`. On trie **avant** de paginer, sinon l'ordre des lignes, donc le contenu des pages, n'est pas garanti. `ThenBy(Id)` rend l'ordre stable. Titanic, loué en Q4, n'est pas compté (`totalCount = 3`).
+
+![Paged page 1](screenshots/i4-4-paged-page1-sql.png)
+
+SQL généré par `ToQueryString()` (page 1, `pageSize = 2`) :
+
+```sql
+SET @genreId = '08df5e90-6667-46c3-871b-4961aac00844';
+
+SELECT `m0`.`Id`, `m0`.`GenreId`, `m0`.`ImagePath`, `m0`.`IsAvailable`, `m0`.`Name`, `g`.`Id`, `g`.`Name`
+FROM (
+    SELECT `m`.`Id`, `m`.`GenreId`, `m`.`ImagePath`, `m`.`IsAvailable`, `m`.`Name`
+    FROM `Movies` AS `m`
+    WHERE `m`.`IsAvailable` AND (`m`.`GenreId` = @genreId)
+    ORDER BY `m`.`Name`, `m`.`Id`
+    LIMIT 2 OFFSET 0              -- Take(2) -> LIMIT, Skip(0) -> OFFSET
+) AS `m0`
+INNER JOIN `Genres` AS `g` ON `m0`.`GenreId` = `g`.`Id`
+ORDER BY `m0`.`Name`, `m0`.`Id`
+```
+
+**Où apparaît la pagination :** `Skip/Take` deviennent `LIMIT 2 OFFSET 0` dans la **sous-requête**. EF Core pagine d'abord les films, puis fait la jointure avec `Genres` (l'`Include`) sur ces seules lignes : le filtre, le tri et la pagination sont exécutés **par MySQL**, et seules 2 lignes reviennent au serveur web.
+
+**Version avec `ToList()` trop tôt** – même résultat affiché (page 2 : « the notebook »)…
+
+![EarlyToList](screenshots/i4-5-early-tolist.png)
+
+<!-- I4-TRACES : traces SQL Paged page 2 / EarlyToList à ajouter -->
+
 ## Q4 – Historique des locations sur deux contextes
 
 `Rental` est dans CinemaRentalDb (`RentalDbContext`) et `Movie` dans CinemaDb (`ApplicationDbContext`). Une requête LINQ to Entities est traduite en **un seul SQL**, exécuté sur **une seule connexion** vers **une seule base**. Un `join` entre les deux contextes demanderait un SQL lisant deux bases via deux connexions différentes : EF Core refuse et lève une exception.
