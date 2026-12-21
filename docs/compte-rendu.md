@@ -303,6 +303,39 @@ Chaque contexte a une responsabilité unique :
 
 **Contrepartie :** le lien utilisateur ↔ client traverse deux bases. `ApplicationUser.CustomerId` est donc un simple entier **sans clé étrangère** : une contrainte de clé étrangère ne peut référencer qu'une table de la **même base** ; MySQL ne peut pas vérifier qu'un `Customer` d'une autre base existe. La cohérence doit être assurée par le code (voir Q8), et l'incident d'Id réutilisé (partie I.5) montre ce qui arrive quand elle ne l'est pas.
 
+## II.1 – Mise en place d'Identity
+
+- `ApplicationUser : IdentityUser` avec `City` (string, 100 caractères max) et `CustomerId` (`int?`, sans clé étrangère, voir Q6).
+- `AppIdentityDbContext : IdentityDbContext<ApplicationUser>` (base CinemaIdentityDb), `base.OnModelCreating(builder)` obligatoire pour générer le modèle des tables `AspNet*`.
+- Enregistrement : `AddDefaultIdentity<ApplicationUser>(o => o.SignIn.RequireConfirmedAccount = false).AddRoles<IdentityRole>().AddEntityFrameworkStores<AppIdentityDbContext>()` et `AddRazorPages()`.
+- Pipeline : `UseAuthentication()` avant `UseAuthorization()`, puis `MapRazorPages()`.
+- Politique de mot de passe via `Configure<IdentityOptions>` : 8 caractères minimum, un chiffre, une majuscule, une minuscule ; e-mail unique.
+- Migration dédiée : `dotnet ef migrations add InitialIdentity --context AppIdentityDbContext --output-dir Migrations/Identity`, puis `dotnet ef database update --context AppIdentityDbContext`.
+
+Tables `AspNet*` créées dans CinemaIdentityDb, et colonnes `City` et `CustomerId` dans `AspNetUsers` :
+
+![Tables AspNet et colonne City](screenshots/ii1-tables-aspnet-city.png)
+
+## Q7 – Inverser `UseAuthentication` et `UseAuthorization`
+
+Les middlewares s'exécutent **dans l'ordre de déclaration** :
+- `UseAuthentication()` répond à « **qui êtes-vous ?** » : il lit le cookie `.AspNetCore.Identity.Application` et remplit `HttpContext.User` (nom, rôles) ;
+- `UseAuthorization()` répond à « **avez-vous le droit ?** » : il lit `[Authorize]` / `[Authorize(Roles = "Admin")]` et vérifie `HttpContext.User`.
+
+Test avec une action temporaire `[Authorize] Secret()`.
+
+**Ordre normal** (authentification puis autorisation) : connecté, l'accès est accordé.
+
+![Ordre normal](screenshots/q7-1-ordre-normal-acces.png)
+
+**Ordre inversé** (autorisation puis authentification) : bien que connecté, l'utilisateur est redirigé vers `/Identity/Account/Login?ReturnUrl=%2FRepoTest%2FSecret`, alors que le menu affiche « Bonjour … / Déconnexion » sur cette même page.
+
+![Ordre inversé](screenshots/q7-2-ordre-inverse-boucle.png)
+
+**Explication :** l'autorisation s'exécute alors qu'aucun middleware n'a encore lu le cookie : `HttpContext.User` est un utilisateur **anonyme**, donc `[Authorize]` échoue et déclenche un *challenge* (redirection vers Login). La page Login est `[AllowAnonymous]` : elle passe l'autorisation, puis l'authentification s'exécute et remplit `User`, d'où « Bonjour … » dans le menu. Se reconnecter renvoie vers `Secret`, qui renvoie de nouveau vers Login : **boucle de redirection**. Les pages sans `[Authorize]` fonctionnent normalement, ce qui rend l'erreur difficile à repérer.
+
+**Règle :** `UseRouting()` → `UseAuthentication()` → `UseAuthorization()` → mapping des endpoints.
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
@@ -314,3 +347,7 @@ Chaque contexte a une responsabilité unique :
   **Solution implémentée :** `MovieService.CanDeleteMovieAsync` vérifie dans CinemaRentalDb (`Any` → `EXISTS`) qu'aucune location ne référence le film, et `DeleteMovieAsync` refuse la suppression sinon. Le contrôleur n'appelle plus le `DbContext` ; la page de confirmation affiche un avertissement et désactive le bouton. La vraie protection reste côté service (un POST envoyé sans passer par la page est aussi refusé).
 
   ![Suppression d'un film loué refusée](screenshots/integrite-suppression-film-loue.png)
+
+- **II.1 – migration Identity impossible (`Unable to resolve IReviewRepository` / `DbContextOptions<AppIdentityDbContext>`) :** le `Program.cs` local, modifié pour les expériences de Q5, n'avait pas été mis à jour par `git pull`. Résolu en annulant les modifications locales (`git checkout -- Program.cs`) puis en récupérant la version du dépôt.
+- **II.1 – `Access denied for user 'root'@'localhost' (using password: NO)` :** la nouvelle chaîne `IdentityConnection` ne contenait pas le mot de passe MySQL. Résolu en plaçant les chaînes de connexion complètes dans les **User Secrets** (`dotnet user-secrets set "ConnectionStrings:IdentityConnection" ...`), stockés hors du dépôt, plutôt que dans `appsettings.json` versionné.
+- **II.1 – avertissement NU1902 :** `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.13 présentait une vulnérabilité connue (GHSA-47j5-f64q-w7xc). Mise à jour en 10.0.16, avec les paquets EF Core alignés sur la même version.
