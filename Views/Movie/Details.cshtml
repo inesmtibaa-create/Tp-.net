@@ -49,6 +49,9 @@
             </dl>
 
             @* ---- TP1 Q5 : clients ayant réservé ce film (via RentalDbContext) ---- *@
+            @* II.4 : données personnelles des clients -> admin uniquement *@
+            @if (User.IsInRole(Roles.Admin))
+            {
             <div class="block">
                 <strong>Clients ayant loué ce film :</strong>
                 @if (Model.Customers.Any())
@@ -65,6 +68,7 @@
                     <p>Aucun client n'a loué ce film.</p>
                 }
             </div>
+            }
 
             @* ---- TP2 avancé : location (écrit dans 2 bases) ---- *@
             @* II.4 : guichet admin (louer pour un client choisi / marquer rendu) *@

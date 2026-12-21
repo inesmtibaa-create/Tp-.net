@@ -436,6 +436,45 @@ Data/IdentitySeeder.cs:38:   "Utilisez : dotnet user-secrets set \"Admin:Passwor
 
 Les chaînes de connexion MySQL (qui contiennent le mot de passe root) sont stockées de la même façon dans les User Secrets.
 
+## II.4 – Autorisation
+
+| Ressource | Règle | Mise en œuvre |
+|---|---|---|
+| Liste et détails des films | accès anonyme | `[AllowAnonymous]` sur `Movie.Index`, `Movie.Details` |
+| Création, édition, suppression de `Genre` et `Movie` | rôle `Admin` | `[Authorize(Roles = Roles.Admin)]` sur `MovieController` et `GenreController` (la liste des genres reste `[AllowAnonymous]`) |
+| Louer un film, Mes locations | utilisateur authentifié | `[Authorize]` sur `RentalController` (partie II.5) |
+| Liste des utilisateurs (e-mail, ville) | rôle `Admin` | `[Authorize(Roles = Roles.Admin)]` sur `UserManagementController` |
+
+**Sécurisé par défaut :** l'attribut `Admin` est posé sur **toute la classe** et les actions publiques sont ouvertes explicitement avec `[AllowAnonymous]`. Une action ajoutée plus tard sans attribut est donc protégée, et non publique par oubli. Les boutons « Nouveau / Modifier / Supprimer » et les liens « Clients / Utilisateurs » ne sont affichés qu'à l'admin (`User.IsInRole(Roles.Admin)`), mais ce n'est qu'un confort : la protection réelle est l'attribut sur le contrôleur, car un utilisateur peut taper l'URL directement. La liste des clients ayant loué un film (données personnelles) n'est plus affichée qu'à l'admin.
+
+**UserManagement :** `UserManager.Users` projeté en `UserListItemVm` (e-mail, ville, rôle, n° client — jamais le hachage du mot de passe). Les rôles sont obtenus en **deux requêtes** (`GetUsersInRoleAsync("Admin")` + la liste des utilisateurs) au lieu d'un `GetRolesAsync` par utilisateur (N+1).
+
+**Tests attendus (anonyme / client / admin) :**
+
+| # | Profil | Action | Résultat attendu |
+|---|---|---|---|
+| 1 | anonyme | `/Movie` | liste affichée, sans boutons Nouveau / Modifier / Supprimer |
+| 2 | anonyme | `/Genre/Create` | redirection vers `/Identity/Account/Login?ReturnUrl=%2FGenre%2FCreate` |
+| 3 | client (`test2@mail.com`) | `/Genre/Create` | redirection vers `/Identity/Account/AccessDenied?ReturnUrl=%2FGenre%2FCreate` |
+| 4 | client | `/UserManagement` | page « Access denied » |
+| 5 | admin | `/Genre/Create`, création de « Drame » | genre créé (scénario III-7) |
+| 6 | admin | menu Utilisateurs | e-mails, villes et rôles affichés (scénario III-8) |
+
+<!-- II4-CAPTURES -->
+
+## Q9 – Non connecté vs connecté sans le bon rôle
+
+Même action `[Authorize(Roles = "Admin")]` (`/Genre/Create`), deux visiteurs ; observé dans l'onglet *Réseau* des outils de développement (F12, « Preserve log ») :
+
+| Visiteur | Problème | Réponse HTTP observée | Sens HTTP |
+|---|---|---|---|
+| Non connecté | non **authentifié** : « qui êtes-vous ? » | **302 Found**, `Location: /Identity/Account/Login?ReturnUrl=%2FGenre%2FCreate` | **401 Unauthorized** (challenge) |
+| Connecté sans le rôle Admin | non **autorisé** : « je sais qui vous êtes, mais vous n'avez pas le droit » | **302 Found**, `Location: /Identity/Account/AccessDenied?ReturnUrl=%2FGenre%2FCreate` | **403 Forbidden** (forbid) |
+
+Le middleware d'autorisation appelle `ChallengeAsync` dans le premier cas et `ForbidAsync` dans le second. Le schéma d'authentification par **cookie** d'Identity transforme ces deux résultats en **redirections** (302) vers `LoginPath` et `AccessDeniedPath`, car un navigateur est mieux servi par une page que par un code d'erreur brut. Le `ReturnUrl` permet de revenir à la page demandée après connexion ; il n'a pas d'utilité pour l'accès refusé, puisque se reconnecter avec le même compte ne changerait rien. Une API authentifiée par jeton (JWT) renverrait directement **401** et **403**.
+
+<!-- Q9-CAPTURES -->
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
