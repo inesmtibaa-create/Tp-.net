@@ -394,6 +394,10 @@ Les comptes créés avant cette étape (`CustomerId = NULL`) sont réparés de l
 
 ![Échec simulé](screenshots/q8-3-echec-simule-customerid-null.png)
 
+**Test 3 – réparation paresseuse :** connecté en `test3@mail.com`, un appel à `EnsureCustomerAsync` (fait automatiquement avant une location en II.5) crée le client manquant n°6 et enregistre le lien : `CustomerId` passe de `null` à `6`.
+
+![Réparation](screenshots/q8-4-reparation-paresseuse.png)
+
 <!-- Q8-TESTS -->
 
 ## Ce qui n'a pas marché et comment je l'ai résolu
@@ -411,3 +415,4 @@ Les comptes créés avant cette étape (`CustomerId = NULL`) sont réparés de l
 - **II.1 – migration Identity impossible (`Unable to resolve IReviewRepository` / `DbContextOptions<AppIdentityDbContext>`) :** le `Program.cs` local, modifié pour les expériences de Q5, n'avait pas été mis à jour par `git pull`. Résolu en annulant les modifications locales (`git checkout -- Program.cs`) puis en récupérant la version du dépôt.
 - **II.1 – `Access denied for user 'root'@'localhost' (using password: NO)` :** la nouvelle chaîne `IdentityConnection` ne contenait pas le mot de passe MySQL. Résolu en plaçant les chaînes de connexion complètes dans les **User Secrets** (`dotnet user-secrets set "ConnectionStrings:IdentityConnection" ...`), stockés hors du dépôt, plutôt que dans `appsettings.json` versionné.
 - **II.1 – avertissement NU1902 :** `Microsoft.AspNetCore.Identity.EntityFrameworkCore` 10.0.13 présentait une vulnérabilité connue (GHSA-47j5-f64q-w7xc). Mise à jour en 10.0.16, avec les paquets EF Core alignés sur la même version.
+- **Q8 – `NullReferenceException` sur `_userManager` dans le contrôleur de test :** les paramètres du constructeur portaient le même nom que les champs (`_userManager = _userManager;`), si bien que le paramètre était affecté à lui-même et que le champ restait `null`. Corrigé en nommant les paramètres sans soulignement (`_userManager = userManager;`).
