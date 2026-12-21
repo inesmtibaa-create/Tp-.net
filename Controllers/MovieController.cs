@@ -12,11 +12,11 @@ namespace aspcoreFirstApp.Controllers
         private readonly ApplicationDbContext _db;      
         private readonly RentalDbContext _rentalDb;     
         private readonly ReviewService _reviews;         
-        private readonly RentalService _rentalService;
+        private readonly IRentalService _rentalService;
         private readonly IWebHostEnvironment _environment;
 
         public MovieController(ApplicationDbContext db, RentalDbContext rentalDb,
-            ReviewService reviews, RentalService rentalService,
+            ReviewService reviews, IRentalService rentalService,
             IWebHostEnvironment environment)
         {
             _db = db;

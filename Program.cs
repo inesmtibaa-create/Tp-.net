@@ -47,7 +47,7 @@ builder.Services.AddScoped<IMovieRepository, MovieRepository>();
 builder.Services.AddScoped<IReviewRepository, ReviewRepository>();   // MongoDB
 
 builder.Services.AddScoped<ReviewService>();
-builder.Services.AddScoped<RentalService>();
+builder.Services.AddScoped<IRentalService, RentalService>();
 
 var app = builder.Build();
 
