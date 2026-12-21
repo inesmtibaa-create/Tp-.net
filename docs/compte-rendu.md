@@ -316,6 +316,26 @@ Tables `AspNet*` créées dans CinemaIdentityDb, et colonnes `City` et `Customer
 
 ![Tables AspNet et colonne City](screenshots/ii1-tables-aspnet-city.png)
 
+## Q7 – Inverser `UseAuthentication` et `UseAuthorization`
+
+Les middlewares s'exécutent **dans l'ordre de déclaration** :
+- `UseAuthentication()` répond à « **qui êtes-vous ?** » : il lit le cookie `.AspNetCore.Identity.Application` et remplit `HttpContext.User` (nom, rôles) ;
+- `UseAuthorization()` répond à « **avez-vous le droit ?** » : il lit `[Authorize]` / `[Authorize(Roles = "Admin")]` et vérifie `HttpContext.User`.
+
+Test avec une action temporaire `[Authorize] Secret()`.
+
+**Ordre normal** (authentification puis autorisation) : connecté, l'accès est accordé.
+
+![Ordre normal](screenshots/q7-1-ordre-normal-acces.png)
+
+**Ordre inversé** (autorisation puis authentification) : bien que connecté, l'utilisateur est redirigé vers `/Identity/Account/Login?ReturnUrl=%2FRepoTest%2FSecret`, alors que le menu affiche « Bonjour … / Déconnexion » sur cette même page.
+
+![Ordre inversé](screenshots/q7-2-ordre-inverse-boucle.png)
+
+**Explication :** l'autorisation s'exécute alors qu'aucun middleware n'a encore lu le cookie : `HttpContext.User` est un utilisateur **anonyme**, donc `[Authorize]` échoue et déclenche un *challenge* (redirection vers Login). La page Login est `[AllowAnonymous]` : elle passe l'autorisation, puis l'authentification s'exécute et remplit `User`, d'où « Bonjour … » dans le menu. Se reconnecter renvoie vers `Secret`, qui renvoie de nouveau vers Login : **boucle de redirection**. Les pages sans `[Authorize]` fonctionnent normalement, ce qui rend l'erreur difficile à repérer.
+
+**Règle :** `UseRouting()` → `UseAuthentication()` → `UseAuthorization()` → mapping des endpoints.
+
 ## Ce qui n'a pas marché et comment je l'ai résolu
 
 - **Q2 – `Q2-Film` présent avant le test :** Chrome pré-charge les URL suggérées dans la barre d'adresse et avait appelé `/RepoTest/Save?save=true` en arrière-plan. Résolu en supprimant les lignes de test et en refaisant le test en tapant les URL complètes. Leçon : une action qui modifie des données ne doit jamais être un GET.
