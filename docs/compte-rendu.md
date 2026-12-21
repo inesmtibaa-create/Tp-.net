@@ -390,6 +390,10 @@ Les comptes créés avant cette étape (`CustomerId = NULL`) sont réparés de l
 ![AspNetUsers.CustomerId](screenshots/q8-1-aspnetusers-customerid.png)
 ![Customer créé](screenshots/q8-2-customers-cree.png)
 
+**Test 2 – panne simulée de CinemaRentalDb** (`dotnet user-secrets set "Tp4:SimulerEchecCreationClient" "true"`) : `test3@mail.com` s'inscrit et est connecté normalement, l'inscription n'est **pas** annulée, mais `CustomerId` reste `NULL` et aucun client n'est créé. Le journal signale « Création du client différée ».
+
+![Échec simulé](screenshots/q8-3-echec-simule-customerid-null.png)
+
 <!-- Q8-TESTS -->
 
 ## Ce qui n'a pas marché et comment je l'ai résolu
